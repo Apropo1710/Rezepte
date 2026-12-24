@@ -97,6 +97,10 @@ fun HomeScreen() {
                     shape = RoundedCornerShape(16.dp)
                 )
                 Spacer(Modifier.width(8.dp))
+                FilledTonalIconButton(onClick = { f = f.copy(onlyFavorites = !f.onlyFavorites) }, modifier = Modifier.size(52.dp)) {
+                    Icon(if (f.onlyFavorites) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favoriten", tint = Accent)
+                }
+                Spacer(Modifier.width(8.dp))
                 BadgedBox(badge = { if (f.count > 0) Badge(containerColor = Accent, contentColor = Color(0xFF1A0D00)) { Text("${f.count}") } }) {
                     FilledTonalIconButton(onClick = { showFilter = true }, modifier = Modifier.size(52.dp)) { Icon(Icons.Default.FilterList, "Filter") }
                 }
@@ -323,8 +327,8 @@ fun DetailScreen(id: String) {
             val s = i.scaled(k)
             Row(Modifier.padding(vertical = 7.dp)) {
                 Text(listOfNotNull(s.amount?.let { fmt(it) }, s.unit.ifBlank { null }).joinToString(" "), color = Accent, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.widthIn(min = 84.dp))
-                Text(s.name)
+                    modifier = Modifier.widthIn(min = 84.dp).padding(end = 12.dp))
+                Text(s.name, modifier = Modifier.weight(1f))
             }
         }
         if (r.steps.isNotEmpty()) SectionHead("Zubereitung")
