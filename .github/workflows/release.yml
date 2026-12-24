@@ -1,0 +1,94 @@
+name: Rezepte Hauptversion
+
+# Baut bei jedem Push auf main die signierte Hauptversion und legt sie als Release "latest" ab,
+# aus dem der Updater in der App lädt. Ohne die vier REZEPTE_*-Secrets wird nur übersprungen.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rezepte-release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Prüfen, ob der Signaturschlüssel hinterlegt ist
+        id: chk
+        env:
+          KS: ${{ secrets.REZEPTE_KEYSTORE_BASE64 }}
+          SP: ${{ secrets.REZEPTE_STORE_PASSWORD }}
+          KA: ${{ secrets.REZEPTE_KEY_ALIAS }}
+          KP: ${{ secrets.REZEPTE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS" ] && [ -n "$SP" ] && [ -n "$KA" ] && [ -n "$KP" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "ok=false" >> "$GITHUB_OUTPUT"; echo "Secrets fehlen, Hauptversion wird nicht gebaut."; fi
+
+      - uses: actions/checkout@v5
+        if: steps.chk.outputs.ok == 'true'
+      - uses: actions/setup-java@v5
+        if: steps.chk.outputs.ok == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        if: steps.chk.outputs.ok == 'true'
+      - name: Android SDK Pakete installieren
+        if: steps.chk.outputs.ok == 'true'
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.chk.outputs.ok == 'true'
+        with:
+          gradle-version: '8.9'
+
+      - name: Tests
+        if: steps.chk.outputs.ok == 'true'
+        run: gradle --no-daemon testDebugUnitTest
+
+      - name: Schlüssel bereitstellen (nur im Arbeitsspeicher des Runners, nie im Log)
+        if: steps.chk.outputs.ok == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.REZEPTE_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/rezepte-release.jks"
+          chmod 600 "$RUNNER_TEMP/rezepte-release.jks"
+
+      - name: Signierte Hauptversion bauen
+        if: steps.chk.outputs.ok == 'true'
+        env:
+          REZEPTE_RELEASE: "1"
+          REZEPTE_KEYSTORE_PATH: ${{ runner.temp }}/rezepte-release.jks
+          REZEPTE_STORE_PASSWORD: ${{ secrets.REZEPTE_STORE_PASSWORD }}
+          REZEPTE_KEY_ALIAS: ${{ secrets.REZEPTE_KEY_ALIAS }}
+          REZEPTE_KEY_PASSWORD: ${{ secrets.REZEPTE_KEY_PASSWORD }}
+        run: gradle --no-daemon assembleRelease
+
+      - name: APK prüfen und benennen
+        if: steps.chk.outputs.ok == 'true'
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          VERSION=$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest version-name "$APK")
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          cp "$APK" app/build/outputs/apk/release/Rezepte.apk
+          rm -f "$RUNNER_TEMP/rezepte-release.jks"
+
+      - name: Release latest aktualisieren
+        if: steps.chk.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BUILD_TIME=$(TZ=Europe/Berlin date +'%d.%m.%Y %H:%M')
+          git tag -f latest "$GITHUB_SHA"
+          git push origin refs/tags/latest --force
+          NOTES="Rezepte-Version: ${VERSION}
+          Gebaut am ${BUILD_TIME}. Signierte Hauptversion. Installation und Updates über die App (Einstellungen, Über die App). Quellstand: ${GITHUB_SHA}."
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Rezepte ${VERSION}" --notes "$NOTES"
+          gh release edit latest --title "Rezepte ${VERSION}" --notes "$NOTES"
+          gh release upload latest app/build/outputs/apk/release/Rezepte.apk --clobber

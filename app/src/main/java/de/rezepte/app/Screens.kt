@@ -43,6 +43,7 @@ fun RezepteApp() {
 
 @Composable
 fun RezepteAppContent() {
+    LaunchedEffect(Unit) { UpdateState.check() }
     val screen = Nav.screen
     if (screen != Screen.Home) BackHandler { Nav.screen = if (screen == Screen.Labels) Screen.Settings else Screen.Home }
     Surface(Modifier.fillMaxSize(), color = Bg) {
@@ -82,7 +83,8 @@ fun HomeScreen() {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Rezepte", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                if (Sync.connected) Text("● Sync", color = Color(0xFF7BD88F), fontSize = 12.sp)
+                if (UpdateState.newer != null) AssistChip(onClick = { Nav.screen = Screen.Settings }, label = { Text("Update ${UpdateState.newer}", fontSize = 12.sp) })
+                if (Sync.connected) Text("● Sync", color = Color(0xFF7BD88F), fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp))
                 IconButton(onClick = { Nav.screen = Screen.Settings }) { Icon(Icons.Default.Settings, "Einstellungen", tint = Muted) }
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -563,12 +565,8 @@ fun SettingsScreen() {
         SectionHead("Verwalten")
         RowCard(onClick = { Nav.screen = Screen.Labels }) { Text("Mahlzeiten, Kategorien, Zubereitung"); Text("›") }
         SectionHead("Über die App")
-        RowCard {
-            Column {
-                Text("Version ${BuildConfig.VERSION_NAME}", fontWeight = FontWeight.SemiBold)
-                Text("Gebaut am ${BuildConfig.BUILD_TIME}", color = Muted, fontSize = 13.sp)
-            }
-        }
+        UpdateCard()
+        Text("Gebaut am ${BuildConfig.BUILD_TIME}", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
     }
 }
 

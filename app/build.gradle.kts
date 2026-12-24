@@ -1,3 +1,7 @@
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -6,8 +10,9 @@ plugins {
 
 // Jeder Build bei GitHub bekommt eine fortlaufende Nummer; lokal ist sie 0.
 val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
-val buildTime: String = java.time.ZonedDateTime.now(java.time.ZoneId.of("Europe/Berlin"))
-    .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
+val buildTime: String = ZonedDateTime.now(ZoneId.of("Europe/Berlin")).format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
+// Die Hauptversion (REZEPTE_RELEASE=1, nur im Release-Workflow) zählt 1.0.N, die Testversion 0.1.N.
+val isRelease = System.getenv("REZEPTE_RELEASE") == "1"
 
 android {
     namespace = "de.rezepte.app"
@@ -18,7 +23,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1 + runNumber
-        versionName = "0.1.$runNumber"
+        versionName = if (isRelease) "1.0.$runNumber" else "0.1.$runNumber"
         buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
     }
 
