@@ -83,3 +83,16 @@ fun RowCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, conten
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, content = content
     )
 }
+
+/** Foto des Rezepts im Format 4:3, ohne Foto ein Symbol auf Farbfläche. */
+@Composable
+fun RecipeImage(r: Recipe, db: Db, modifier: Modifier, emojiSize: androidx.compose.ui.unit.TextUnit, sample: Int = 1) {
+    val c = androidx.compose.ui.platform.LocalContext.current
+    val v = Photos.version
+    val bmp = remember(r.photo, v, sample) { if (r.photo.isBlank()) null else Photos.bitmap(c, r.photo, sample) }
+    if (bmp != null) {
+        androidx.compose.foundation.Image(bmp, null, modifier, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    } else {
+        Box(modifier.background(colorFor(r)), contentAlignment = Alignment.Center) { Text(emojiFor(db, r), fontSize = emojiSize) }
+    }
+}

@@ -123,4 +123,18 @@ Guten Appetit!"""
         val alt = org.json.JSONObject("""{"recipes":[{"id":"1","title":"Alt","steps":["a","b"]}]}""")
         assertEquals(listOf(Step("a"), Step("b")), DbJson.fromJson(alt).recipes[0].steps)
     }
+
+    @Test fun bildAdresseAusRezeptseite() {
+        fun page(img: String) = """<script type="application/ld+json">{"@type":"Recipe","name":"A","image":$img}</script>"""
+        assertEquals("https://x.de/a.jpg", SchemaOrg.imageUrl(page("\"https://x.de/a.jpg\"")))
+        assertEquals("https://x.de/b.jpg", SchemaOrg.imageUrl(page("[\"https://x.de/b.jpg\",\"https://x.de/c.jpg\"]")))
+        assertEquals("https://x.de/c.jpg", SchemaOrg.imageUrl(page("{\"@type\":\"ImageObject\",\"url\":\"https://x.de/c.jpg\"}")))
+        assertEquals("https://x.de/img/d.jpg", SchemaOrg.imageUrl(page("\"/img/d.jpg\""), "https://x.de/rezept/1"))
+        assertNull(SchemaOrg.imageUrl("<html></html>"))
+    }
+
+    @Test fun fotoIdBleibtImJson() {
+        val db = Db(listOf(Recipe(id = "1", title = "A", photo = "abc")))
+        assertEquals("abc", DbJson.fromJson(DbJson.toJson(db)).recipes[0].photo)
+    }
 }

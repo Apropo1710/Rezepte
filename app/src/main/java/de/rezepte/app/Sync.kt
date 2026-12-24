@@ -16,6 +16,8 @@ import org.json.JSONObject
 object Sync {
     const val DB_ID = "0_userdata.0.Rezepte.db"
     const val DEFAULT_URL = ""
+    private const val PHOTO_PREFIX = "$ROOT.photo_"
+    private const val PHOTO_PATTERN = "$ROOT.photo_*"
 
     var status by mutableStateOf("Aus")
         private set
@@ -26,6 +28,8 @@ object Sync {
     private var socket: IoBrokerSocket? = null
     private var local: () -> Db = { Defaults.db() }
     private var apply: (Db) -> Unit = {}
+    private var appCtx: Context? = null
+    private val inFlight = mutableSetOf<String>()
 
     fun enabled(c: Context) = Store.getBool(c, "sync_on", false)
     fun url(c: Context) = Store.getString(c, "iobroker_url", DEFAULT_URL)
@@ -44,7 +48,7 @@ object Sync {
 
     fun start(c: Context, current: () -> Db, onMerged: (Db) -> Unit) {
         stop()
-        local = current; apply = onMerged
+        local = current; apply = onMerged; appCtx = c.applicationContext; inFlight.clear()
         if (!enabled(c)) { status = "Aus"; return }
         val url = url(c)
         if (!url.startsWith("ws://") && !url.startsWith("wss://")) { status = "Keine ioBroker-Adresse hinterlegt"; return }
@@ -56,8 +60,13 @@ object Sync {
         s.on("connect_error") { a -> main.post { connected = false; status = "Keine Verbindung: " + (a.firstOrNull()?.toString() ?: "unbekannt") } }
         s.on("stateChange") { a ->
             val id = a.getOrNull(0) as? String ?: return@on
-            if (id != DB_ID) return@on
             val st = a.getOrNull(1) as? JSONObject ?: return@on
+            if (id.startsWith(PHOTO_PREFIX)) {
+                val b64 = st.optString("val")
+                main.post { receivePhoto(id.removePrefix(PHOTO_PREFIX), b64) }
+                return@on
+            }
+            if (id != DB_ID) return@on
             val remote = parse(st.opt("val")) ?: return@on
             main.post { mergeIn(remote) }
         }
@@ -81,6 +90,7 @@ object Sync {
         val merged = Merge.prune(Merge.db(mine, remote), System.currentTimeMillis())
         if (merged != Merge.db(mine, mine)) apply(merged)
         if (merged != Merge.db(remote, remote)) push(merged)
+        syncPhotos(local())
     }
 
     private fun onConnected() {
@@ -89,6 +99,8 @@ object Sync {
         ensure { remote ->
             if (remote == null) push(local()) else mergeIn(remote)
             socket?.emit("subscribe", DB_ID)
+            socket?.emit("subscribe", PHOTO_PATTERN)
+            syncPhotos(local())
             status = "Verbunden und synchron"
         }
     }
@@ -116,6 +128,51 @@ object Sync {
                 })
             }
         })
+    }
+
+    /** Fotos einzeln abgleichen: fehlende holen, neue hochladen. Jedes Foto ist ein eigener Datenpunkt. */
+    fun syncPhotos(db: Db) {
+        val c = appCtx ?: return
+        val s = socket ?: return
+        if (!s.connected()) return
+        val pushed = Store.getStringSet(c, "photos_pushed")
+        for (id in db.recipes.filter { !it.deleted && it.photo.isNotBlank() }.map { it.photo }.toSet()) {
+            if (id in inFlight) continue
+            val stateId = PHOTO_PREFIX + id
+            if (Photos.has(c, id)) {
+                if (id in pushed) continue
+                val b64 = Photos.toBase64(c, id) ?: continue
+                inFlight += id
+                val def = JSONObject().put("type", "state")
+                    .put("common", JSONObject().put("name", "Rezepte: Foto").put("type", "string").put("role", "state").put("read", true).put("write", true))
+                    .put("native", JSONObject())
+                s.emit("setObject", stateId, def, IoBrokerAck {
+                    s.emit("setState", stateId, JSONObject().put("val", b64).put("ack", true), IoBrokerAck { a ->
+                        val err = a.firstOrNull()
+                        main.post {
+                            inFlight -= id
+                            if (err == null || err == JSONObject.NULL) Store.addToStringSet(c, "photos_pushed", id)
+                        }
+                    })
+                })
+            } else {
+                inFlight += id
+                s.emit("getState", stateId, IoBrokerAck { b ->
+                    val v = (b.getOrNull(1) as? JSONObject)?.optString("val").orEmpty()
+                    main.post {
+                        inFlight -= id
+                        if (v.isNotBlank() && Photos.saveBase64(c, id, v)) Store.addToStringSet(c, "photos_pushed", id)
+                    }
+                })
+            }
+        }
+    }
+
+    private fun receivePhoto(id: String, b64: String) {
+        val c = appCtx ?: return
+        if (b64.isBlank() || Photos.has(c, id)) return
+        if (local().recipes.none { !it.deleted && it.photo == id }) return
+        if (Photos.saveBase64(c, id, b64)) Store.addToStringSet(c, "photos_pushed", id)
     }
 
     /** Nach jeder lokalen Änderung aufrufen. */

@@ -17,6 +17,7 @@ object AppState {
         if (ctx != null) return
         ctx = c.applicationContext
         db = Store.loadDb(c)
+        Photos.cleanup(c, db)
         restartSync()
     }
 
@@ -29,6 +30,7 @@ object AppState {
         db = next
         ctx?.let { Store.saveDb(it, next) }
         Sync.push(next)
+        Sync.syncPhotos(next)
     }
 
     private fun now() = System.currentTimeMillis()

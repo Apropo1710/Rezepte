@@ -66,6 +66,8 @@ data class Recipe(
     val favorite: Boolean = false,
     val note: String = "",
     val source: String = "",
+    /** Id des Fotos (siehe Photos), leer ohne Foto. */
+    val photo: String = "",
     override val updatedAt: Long = 0,
     override val deleted: Boolean = false
 ) : Syncable
@@ -126,7 +128,7 @@ object DbJson {
                 .put("level", it.level).put("reverse", it.reverse)
         }))
         .put("minutes", r.minutes).put("tempC", r.tempC).put("portions", r.portions)
-        .put("favorite", r.favorite).put("note", r.note).put("source", r.source)
+        .put("favorite", r.favorite).put("note", r.note).put("source", r.source).put("photo", r.photo)
         .put("updatedAt", r.updatedAt).put("deleted", r.deleted)
 
     private fun recipe(o: JSONObject) = Recipe(
@@ -148,7 +150,7 @@ object DbJson {
             }
         },
         minutes = o.optInt("minutes"), tempC = o.optInt("tempC"), portions = o.optInt("portions", 2),
-        favorite = o.optBoolean("favorite"), note = o.optString("note"), source = o.optString("source"),
+        favorite = o.optBoolean("favorite"), note = o.optString("note"), source = o.optString("source"), photo = o.optString("photo"),
         updatedAt = o.optLong("updatedAt"), deleted = o.optBoolean("deleted")
     )
 }

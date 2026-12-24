@@ -22,6 +22,31 @@ object SchemaOrg {
         return null
     }
 
+    /** Bild-Adresse des Rezepts aus dem eingebetteten Rezeptformat, falls vorhanden. */
+    fun imageUrl(html: String, pageUrl: String = ""): String? {
+        for (m in ldBlock.findAll(html)) {
+            val json = runCatching { parseAny(m.groupValues[1].trim()) }.getOrNull() ?: continue
+            val node = findRecipe(json) ?: continue
+            val raw = firstImage(node.opt("image")) ?: continue
+            return runCatching {
+                when {
+                    raw.startsWith("//") -> "https:$raw"
+                    raw.startsWith("http") -> raw
+                    pageUrl.isNotBlank() -> java.net.URI(pageUrl).resolve(raw).toString()
+                    else -> null
+                }
+            }.getOrNull()
+        }
+        return null
+    }
+
+    private fun firstImage(n: Any?): String? = when (n) {
+        is String -> n.takeIf { it.isNotBlank() }
+        is JSONArray -> (0 until n.length()).firstNotNullOfOrNull { firstImage(n.opt(it)) }
+        is JSONObject -> firstImage(n.opt("url") ?: n.opt("contentUrl"))
+        else -> null
+    }
+
     private fun parseAny(s: String): Any = if (s.startsWith("[")) JSONArray(s) else JSONObject(s)
 
     private fun isRecipe(o: JSONObject): Boolean {

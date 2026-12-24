@@ -20,6 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -77,7 +78,7 @@ fun HomeScreen() {
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = f.query, onValueChange = { f = f.copy(query = it) }, singleLine = true, modifier = Modifier.weight(1f),
-                    placeholder = { Text("Suchen: Titel, Zutat, Notiz …") }, leadingIcon = { Icon(Icons.Default.Search, null) },
+                    placeholder = { Text("Rezept suchen", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = { if (f.query.isNotEmpty()) IconButton(onClick = { f = f.copy(query = "") }) { Icon(Icons.Default.Close, "Leeren") } },
                     shape = RoundedCornerShape(16.dp)
                 )
@@ -106,13 +107,14 @@ fun HomeScreen() {
             LazyVerticalGrid(GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)) {
                 items(list, key = { it.id }) { r ->
-                    Column(Modifier.background(Card, RoundedCornerShape(18.dp)).clickable { Nav.screen = Screen.Detail(r.id) }) {
-                        Box(Modifier.fillMaxWidth().height(96.dp).background(colorFor(r), RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)),
-                            contentAlignment = Alignment.Center) { Text(emojiFor(db, r), fontSize = 42.sp) }
-                        Column(Modifier.padding(10.dp)) {
-                            Text((if (r.favorite) "♥ " else "") + r.title, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                    Column(Modifier.height(228.dp).background(Card, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).clickable { Nav.screen = Screen.Detail(r.id) }) {
+                        RecipeImage(r, db, Modifier.fillMaxWidth().aspectRatio(4f / 3f), emojiSize = 42.sp, sample = 2)
+                        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Text((if (r.favorite) "♥ " else "") + r.title, fontWeight = FontWeight.SemiBold, minLines = 2, maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             val meta = (r.mealIds.take(1) + r.methodIds.take(2)).mapNotNull { names[it] } + durText(r.minutes)
-                            Text(meta.filter { it.isNotBlank() }.joinToString(" · "), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 2)
+                            Text(meta.filter { it.isNotBlank() }.joinToString(" · "), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp),
+                                maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -173,6 +175,7 @@ fun ImportDialog(initial: String, onClose: () -> Unit) {
     var drafts by remember { mutableStateOf<List<Draft>?>(null) }
     var copied by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     fun openEditor(r: Recipe) { onClose(); Nav.screen = Screen.Edit(r) }
     fun run() {
@@ -183,7 +186,7 @@ fun ImportDialog(initial: String, onClose: () -> Unit) {
         if (Importer.looksLikeUrl(t)) {
             busy = true; error = null
             scope.launch {
-                val res = withContext(Dispatchers.IO) { Importer.fromUrl(t) }
+                val res = withContext(Dispatchers.IO) { Importer.fromUrl(ctx, t) }
                 busy = false
                 res.onSuccess { openEditor(it) }.onFailure { error = it.message ?: "Laden fehlgeschlagen" }
             }
@@ -262,9 +265,7 @@ fun DetailScreen(id: String) {
                 Icon(if (r.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favorit", tint = Accent)
             }
         }
-        Box(Modifier.fillMaxWidth().height(150.dp).background(colorFor(r), RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
-            Text(emojiFor(db, r), fontSize = 72.sp)
-        }
+        RecipeImage(r, db, Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(22.dp)), emojiSize = 72.sp)
         Text(r.title, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
         FlowRowTags(
             r.mealIds.mapNotNull { m -> db.meals.firstOrNull { it.id == m }?.name }.map { it to true } +
@@ -357,6 +358,27 @@ fun EditScreen(draft: Recipe) {
     var cats by remember { mutableStateOf(draft.categoryIds.toSet()) }
     var mealSel by remember { mutableStateOf(draft.mealIds.toSet()) }
     var newMeal by remember { mutableStateOf("") }
+    var photo by remember { mutableStateOf(draft.photo) }
+    var photoBusy by remember { mutableStateOf(false) }
+    var photoError by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    fun takeFrom(load: () -> String?) {
+        photoBusy = true; photoError = false
+        scope.launch {
+            val id = withContext(Dispatchers.IO) { load() }
+            photoBusy = false
+            if (id != null) photo = id else photoError = true
+        }
+    }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) takeFrom { Photos.fromUri(ctx, uri) }
+    }
+    var camUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val cam = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok ->
+        val u = camUri
+        if (ok && u != null) takeFrom { Photos.fromUri(ctx, u) }
+    }
     var meths by remember { mutableStateOf(draft.methodIds.toSet()) }
     var ings by remember { mutableStateOf(draft.ingredients.joinToString("\n") { ingToText(it) }) }
     val steps = remember { mutableStateListOf<Step>().apply { addAll(draft.steps.ifEmpty { listOf(Step("")) }) } }
@@ -373,6 +395,23 @@ fun EditScreen(draft: Recipe) {
             TextButton(onClick = { back() }) { Text("‹ Abbrechen", color = Accent) }
         }
         Title(if (AppState.db.recipes.any { it.id == draft.id }) "Rezept bearbeiten" else "Neues Rezept")
+        Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(18.dp))) {
+            RecipeImage(draft.copy(photo = photo), db, Modifier.fillMaxSize(), emojiSize = 56.sp)
+            if (photoBusy) CircularProgressIndicator(Modifier.align(Alignment.Center))
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                val f = java.io.File(ctx.cacheDir, "photos").apply { mkdirs() }.let { java.io.File(it, "kamera.jpg") }
+                val u = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", f)
+                camUri = u; cam.launch(u)
+            }, modifier = Modifier.weight(1f)) { Text("Kamera") }
+            OutlinedButton(onClick = {
+                pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }, modifier = Modifier.weight(1f)) { Text("Galerie") }
+            if (photo.isNotBlank()) OutlinedButton(onClick = { photo = "" }, modifier = Modifier.weight(1f)) { Text("Entfernen") }
+        }
+        if (photoError) Text("Das Bild konnte nicht gelesen werden.", color = Color(0xFFFF8A80), fontSize = 13.sp)
+        Text("Fotos werden automatisch mittig im Format 4:3 zugeschnitten und verkleinert.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
         OutlinedTextField(title, { title = it }, label = { Text("Titel") }, modifier = Modifier.fillMaxWidth())
         SectionHead("Mahlzeit (mehrere möglich)")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -427,7 +466,7 @@ fun EditScreen(draft: Recipe) {
         BigButton("Speichern") {
             if (title.isBlank()) return@BigButton
             val r = draft.copy(
-                title = title.trim(), categoryIds = cats.toList(), methodIds = meths.toList(), mealIds = mealSel.toList(),
+                title = title.trim(), categoryIds = cats.toList(), methodIds = meths.toList(), mealIds = mealSel.toList(), photo = photo,
                 ingredients = ings.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { SchemaOrg.parseIngredient(it) },
                 steps = steps.map { it.copy(text = it.text.trim(), level = it.level.trim()) }.filter { it.text.isNotEmpty() },
                 minutes = minutes.toIntOrNull() ?: 0, tempC = temp.toIntOrNull() ?: 0, portions = (portions.toIntOrNull() ?: 2).coerceAtLeast(1), note = note.trim()
