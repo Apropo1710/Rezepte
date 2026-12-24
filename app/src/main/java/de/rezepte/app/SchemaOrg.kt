@@ -45,7 +45,7 @@ object SchemaOrg {
         return Recipe(
             title = clean(o.optString("name")),
             ingredients = ingredients.filter { it.name.isNotBlank() },
-            steps = steps(o.opt("recipeInstructions")),
+            steps = steps(o.opt("recipeInstructions")).map { Step(it) },
             minutes = minutes(o.optString("totalTime").ifBlank { o.optString("cookTime") }),
             portions = yield(o.opt("recipeYield")),
             note = clean(o.optString("description")),

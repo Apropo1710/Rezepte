@@ -290,7 +290,7 @@ fun DetailScreen(id: String) {
             }
         }
         if (r.steps.isNotEmpty()) SectionHead("Zubereitung")
-        r.steps.forEachIndexed { n, s -> StepRow(n + 1, s, 16.sp) }
+        r.steps.forEachIndexed { n, st -> StepRow(n + 1, st, 16.sp) }
         if (r.note.isNotBlank()) { SectionHead("Notiz"); Text(r.note, color = Muted) }
         if (r.source.isNotBlank()) Text("Quelle: ${r.source}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
         BigButton("▶ Kochmodus") { cooking = true }
@@ -314,13 +314,20 @@ fun FlowRowTags(tags: List<Pair<String, Boolean>>) {
 }
 
 @Composable
-fun StepRow(n: Int, text: String, size: androidx.compose.ui.unit.TextUnit) {
-    Row(Modifier.padding(bottom = 12.dp)) {
+fun StepRow(n: Int, step: Step, size: androidx.compose.ui.unit.TextUnit, bigDevice: Boolean = false) {
+    Row(Modifier.padding(bottom = 14.dp)) {
         Box(Modifier.size(26.dp).background(AccentDim, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
             Text("$n", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.width(12.dp))
-        Text(text, fontSize = size, lineHeight = size * 1.35f)
+        Column {
+            if (step.hasDevice) {
+                Box(Modifier.padding(bottom = 6.dp).background(AccentDim, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Text(step.deviceLine(), color = Accent, fontWeight = FontWeight.Bold, fontSize = if (bigDevice) 26.sp else 15.sp)
+                }
+            }
+            Text(step.text, fontSize = size, lineHeight = size * 1.35f)
+        }
     }
 }
 
@@ -336,7 +343,7 @@ fun CookMode(r: Recipe, onClose: () -> Unit) {
         Text("Das Display bleibt an.", color = Muted, modifier = Modifier.padding(bottom = 16.dp))
         r.ingredients.forEach { i -> Text("• " + listOfNotNull(i.amount?.let { fmt(it) }, i.unit.ifBlank { null }, i.name).joinToString(" "), fontSize = 20.sp, modifier = Modifier.padding(bottom = 4.dp)) }
         Spacer(Modifier.height(16.dp))
-        r.steps.forEachIndexed { n, s -> StepRow(n + 1, s, 22.sp) }
+        r.steps.forEachIndexed { n, st -> StepRow(n + 1, st, 22.sp, bigDevice = true) }
     }
 }
 
@@ -352,7 +359,7 @@ fun EditScreen(draft: Recipe) {
     var newMeal by remember { mutableStateOf("") }
     var meths by remember { mutableStateOf(draft.methodIds.toSet()) }
     var ings by remember { mutableStateOf(draft.ingredients.joinToString("\n") { ingToText(it) }) }
-    var steps by remember { mutableStateOf(draft.steps.joinToString("\n")) }
+    val steps = remember { mutableStateListOf<Step>().apply { addAll(draft.steps.ifEmpty { listOf(Step("")) }) } }
     var minutes by remember { mutableStateOf(if (draft.minutes > 0) draft.minutes.toString() else "") }
     var temp by remember { mutableStateOf(if (draft.tempC > 0) draft.tempC.toString() else "") }
     var portions by remember { mutableStateOf(draft.portions.toString()) }
@@ -407,14 +414,22 @@ fun EditScreen(draft: Recipe) {
             OutlinedTextField(portions, { portions = it.filter(Char::isDigit) }, label = { Text("Portionen") }, singleLine = true, keyboardOptions = kb, modifier = Modifier.weight(1f))
         }
         OutlinedTextField(ings, { ings = it }, label = { Text("Zutaten (eine pro Zeile, z. B. 2 EL Öl)") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 120.dp))
-        OutlinedTextField(steps, { steps = it }, label = { Text("Schritte (einer pro Zeile)") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 140.dp))
+        SectionHead("Schritte")
+        steps.forEachIndexed { i, st ->
+            StepEditCard(
+                i, st, onChange = { steps[i] = it }, onDelete = { steps.removeAt(i) },
+                onUp = { if (i > 0) { val x = steps.removeAt(i); steps.add(i - 1, x) } },
+                onDown = { if (i < steps.lastIndex) { val x = steps.removeAt(i); steps.add(i + 1, x) } }
+            )
+        }
+        TextButton(onClick = { steps.add(Step("")) }) { Text("+ Schritt hinzufügen", color = Accent) }
         OutlinedTextField(note, { note = it }, label = { Text("Notiz") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
         BigButton("Speichern") {
             if (title.isBlank()) return@BigButton
             val r = draft.copy(
                 title = title.trim(), categoryIds = cats.toList(), methodIds = meths.toList(), mealIds = mealSel.toList(),
                 ingredients = ings.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { SchemaOrg.parseIngredient(it) },
-                steps = steps.lines().map { it.trim() }.filter { it.isNotEmpty() },
+                steps = steps.map { it.copy(text = it.text.trim(), level = it.level.trim()) }.filter { it.text.isNotEmpty() },
                 minutes = minutes.toIntOrNull() ?: 0, tempC = temp.toIntOrNull() ?: 0, portions = (portions.toIntOrNull() ?: 2).coerceAtLeast(1), note = note.trim()
             )
             AppState.saveRecipe(r)
@@ -482,5 +497,36 @@ fun LabelsScreen() {
                 TextButton(onClick = { editing = null }) { Text("Abbrechen") }
             } }
         )
+    }
+}
+
+@Composable
+fun StepEditCard(index: Int, st: Step, onChange: (Step) -> Unit, onDelete: () -> Unit, onUp: () -> Unit, onDown: () -> Unit) {
+    var device by remember { mutableStateOf(st.hasDevice) }
+    val kb = KeyboardOptions(keyboardType = KeyboardType.Number)
+    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).background(Card, RoundedCornerShape(16.dp)).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Schritt ${index + 1}", color = Accent, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            IconButton(onClick = onUp) { Icon(Icons.Default.KeyboardArrowUp, "Nach oben") }
+            IconButton(onClick = onDown) { Icon(Icons.Default.KeyboardArrowDown, "Nach unten") }
+            IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Schritt löschen") }
+        }
+        OutlinedTextField(st.text, { onChange(st.copy(text = it)) }, modifier = Modifier.fillMaxWidth(), minLines = 2, placeholder = { Text("Was ist zu tun?") })
+        TextButton(onClick = { device = !device }) { Text(if (device) "Geräteangaben ausblenden" else "+ Zeit, Temperatur, Stufe, Linkslauf", color = Accent) }
+        if (device) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField((st.seconds / 60).takeIf { it > 0 }?.toString() ?: "", { onChange(st.copy(seconds = (it.filter(Char::isDigit).toIntOrNull() ?: 0) * 60 + st.seconds % 60)) },
+                    label = { Text("Min.") }, singleLine = true, keyboardOptions = kb, modifier = Modifier.weight(1f))
+                OutlinedTextField((st.seconds % 60).takeIf { it > 0 }?.toString() ?: "", { onChange(st.copy(seconds = st.seconds / 60 * 60 + (it.filter(Char::isDigit).toIntOrNull() ?: 0).coerceAtMost(59))) },
+                    label = { Text("Sek.") }, singleLine = true, keyboardOptions = kb, modifier = Modifier.weight(1f))
+                OutlinedTextField(st.tempC.takeIf { it > 0 }?.toString() ?: "", { onChange(st.copy(tempC = it.filter(Char::isDigit).toIntOrNull() ?: 0)) },
+                    label = { Text("°C") }, singleLine = true, keyboardOptions = kb, modifier = Modifier.weight(1f))
+            }
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(st.level, { onChange(st.copy(level = it.take(20))) }, label = { Text("Stufe") }, singleLine = true, modifier = Modifier.weight(1f))
+                Checkbox(st.reverse, { onChange(st.copy(reverse = it)) })
+                Text("Linkslauf")
+            }
+        }
     }
 }

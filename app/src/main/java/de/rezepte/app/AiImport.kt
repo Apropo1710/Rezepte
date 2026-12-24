@@ -31,7 +31,7 @@ Antworte nur mit einem JSON-Codeblock und ohne weiteren Text. Mehrere Rezepte ko
   "tempC":0,
   "portions":2,
   "ingredients":[{"amount":2,"unit":"EL","name":"Öl"}],
-  "steps":["Erster Schritt.","Zweiter Schritt."],
+  "steps":[{"text":"Erster Schritt.","minutes":0,"seconds":0,"tempC":0,"level":"","reverse":false}],
   "note":""
 }]}
 
@@ -42,6 +42,8 @@ Regeln:
 - categories: wähle passende aus dieser Liste, bei Bedarf eine neue: $cats
 - methods (Zubereitung): wähle passende aus dieser Liste, bei Bedarf eine neue: $meths
 - Jeder Schritt ein eigener Eintrag, ohne Nummerierung.
+- Bei Schritten für Küchenmaschinen mit Kochfunktion (Monsieur Cuisine, Thermomix): minutes/seconds (Dauer), tempC, level (Stufe, z. B. "2") und reverse (true bei Linkslauf) ausfüllen, sonst 0, "" und false.
+- Ist ein Rezept für die Monsieur Cuisine, nimm bei methods "Monsieur Cuisine".
 """.trim()
     }
 
@@ -74,7 +76,18 @@ Regeln:
                 else -> null
             }
         }
-        val steps = strings(o.optJSONArray("steps") ?: o.optJSONArray("schritte"))
+        val sa = o.optJSONArray("steps") ?: o.optJSONArray("schritte")
+        val steps = if (sa == null) emptyList() else (0 until sa.length()).mapNotNull { i ->
+            when (val e = sa.opt(i)) {
+                is String -> e.trim().takeIf { it.isNotEmpty() }?.let { Step(it) }
+                is JSONObject -> {
+                    val text = e.optString("text").ifBlank { e.optString("name") }.trim()
+                    val sec = e.optInt("seconds") + e.optInt("minutes") * 60
+                    if (text.isEmpty()) null else Step(text, sec, e.optInt("tempC"), e.optString("level").trim(), e.optBoolean("reverse"))
+                }
+                else -> null
+            }
+        }
         val r = Recipe(
             title = title, ingredients = ingredients, steps = steps,
             minutes = o.optInt("minutes"), tempC = o.optInt("tempC"),

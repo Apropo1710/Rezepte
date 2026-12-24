@@ -41,7 +41,7 @@ object TextImport {
         return Recipe(
             title = title,
             ingredients = ings.map { SchemaOrg.parseIngredient(it) }.filter { it.name.isNotBlank() },
-            steps = steps
+            steps = steps.map { Step(it) }
         )
     }
 }

@@ -43,7 +43,7 @@ object Search {
 
     private fun haystack(r: Recipe, names: Map<String, String>): String = norm(
         listOf(r.title, r.note, r.source).joinToString(" ") + " " +
-            r.ingredients.joinToString(" ") { it.name } + " " + r.steps.joinToString(" ") + " " +
+            r.ingredients.joinToString(" ") { it.name } + " " + r.steps.joinToString(" ") { it.text } + " " +
             (r.categoryIds + r.methodIds + r.mealIds).mapNotNull { names[it] }.joinToString(" ")
     )
 }

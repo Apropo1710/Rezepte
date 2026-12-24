@@ -24,6 +24,34 @@ data class Ingredient(val amount: Double?, val unit: String, val name: String) {
     fun scaled(factor: Double) = if (amount == null) this else copy(amount = amount * factor)
 }
 
+/** Ein Arbeitsschritt. Zeit, Temperatur, Stufe und Linkslauf sind optional, etwa für Monsieur Cuisine. */
+data class Step(
+    val text: String,
+    val seconds: Int = 0,
+    val tempC: Int = 0,
+    val level: String = "",
+    val reverse: Boolean = false
+) {
+    val hasDevice get() = seconds > 0 || tempC > 0 || level.isNotBlank() || reverse
+
+    /** Kurzform wie "5 Min. · 100 °C · Stufe 2 · Linkslauf", leer ohne Geräteangaben. */
+    fun deviceLine(): String = listOfNotNull(
+        durationText(seconds).ifBlank { null },
+        if (tempC > 0) "$tempC °C" else null,
+        level.trim().ifBlank { null }?.let { if (it.firstOrNull()?.isDigit() == true) "Stufe $it" else it },
+        if (reverse) "Linkslauf" else null
+    ).joinToString(" · ")
+
+    companion object {
+        fun durationText(sec: Int): String = when {
+            sec <= 0 -> ""
+            sec < 60 -> "$sec Sek."
+            sec % 60 == 0 -> "${sec / 60} Min."
+            else -> "${sec / 60} Min. ${sec % 60} Sek."
+        }
+    }
+}
+
 data class Recipe(
     override val id: String = UUID.randomUUID().toString(),
     val title: String = "",
@@ -31,7 +59,7 @@ data class Recipe(
     val methodIds: List<String> = emptyList(),
     val mealIds: List<String> = emptyList(),
     val ingredients: List<Ingredient> = emptyList(),
-    val steps: List<String> = emptyList(),
+    val steps: List<Step> = emptyList(),
     val minutes: Int = 0,
     val tempC: Int = 0,
     val portions: Int = 2,
@@ -93,7 +121,10 @@ object DbJson {
         .put("ingredients", JSONArray(r.ingredients.map {
             JSONObject().put("amount", it.amount ?: JSONObject.NULL).put("unit", it.unit).put("name", it.name)
         }))
-        .put("steps", JSONArray(r.steps))
+        .put("steps", JSONArray(r.steps.map {
+            JSONObject().put("text", it.text).put("seconds", it.seconds).put("tempC", it.tempC)
+                .put("level", it.level).put("reverse", it.reverse)
+        }))
         .put("minutes", r.minutes).put("tempC", r.tempC).put("portions", r.portions)
         .put("favorite", r.favorite).put("note", r.note).put("source", r.source)
         .put("updatedAt", r.updatedAt).put("deleted", r.deleted)
@@ -107,7 +138,15 @@ object DbJson {
         ingredients = o.optJSONArray("ingredients").objs().map {
             Ingredient(if (it.isNull("amount")) null else it.optDouble("amount"), it.optString("unit"), it.optString("name"))
         },
-        steps = o.optJSONArray("steps").strings(),
+        steps = o.optJSONArray("steps").let { a ->
+            if (a == null) emptyList() else (0 until a.length()).mapNotNull { i ->
+                when (val e = a.opt(i)) {
+                    is JSONObject -> Step(e.optString("text"), e.optInt("seconds"), e.optInt("tempC"), e.optString("level"), e.optBoolean("reverse"))
+                    is String -> Step(e)
+                    else -> null
+                }
+            }
+        },
         minutes = o.optInt("minutes"), tempC = o.optInt("tempC"), portions = o.optInt("portions", 2),
         favorite = o.optBoolean("favorite"), note = o.optString("note"), source = o.optString("source"),
         updatedAt = o.optLong("updatedAt"), deleted = o.optBoolean("deleted")
@@ -131,7 +170,7 @@ object Defaults {
         methods = listOf(
             l("m_grill", "Grill", "🔥"), l("m_ofen", "Backofen", "♨️"), l("m_herd", "Herd", "🍳"),
             l("m_airfryer", "Airfryer", "🌀"), l("m_slow", "Slow Cooker", "🍲"),
-            l("m_mikro", "Mikrowelle", "📡"), l("m_sousvide", "Sous-vide", "💧"), l("m_kalt", "Ohne Kochen", "🧊")
+            l("m_mc", "Monsieur Cuisine", "🤖"), l("m_mikro", "Mikrowelle", "📡"), l("m_sousvide", "Sous-vide", "💧"), l("m_kalt", "Ohne Kochen", "🧊")
         )
     )
 }

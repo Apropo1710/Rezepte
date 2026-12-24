@@ -26,7 +26,7 @@ class LogicTest {
     @Test fun jsonRoundtrip() {
         val db = Defaults.db().copy(recipes = listOf(Recipe(id = "x", title = "Ä Test",
             ingredients = listOf(Ingredient(1.5, "kg", "Mehl"), Ingredient(null, "", "Salz")),
-            steps = listOf("a", "b"), methodIds = listOf("m_grill"))))
+            steps = listOf(Step("a"), Step("b", 90, 100, "2", true)), methodIds = listOf("m_grill"))))
         assertEquals(db, DbJson.fromJson(DbJson.toJson(db)))
     }
 
@@ -59,7 +59,7 @@ class LogicTest {
         val html = """<html><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite"},{"@type":["Recipe"],"name":"Lachs &amp; Reis","recipeYield":["4","4 Portionen"],"totalTime":"PT1H15M","recipeIngredient":["200 g Reis","2 Filets Lachs"],"recipeInstructions":[{"@type":"HowToSection","itemListElement":[{"@type":"HowToStep","text":"Reis kochen."}]},{"@type":"HowToStep","text":"Lachs braten."}]}]}</script></html>"""
         val r = SchemaOrg.parse(html, "https://x.de/r")!!
         assertEquals("Lachs & Reis", r.title); assertEquals(75, r.minutes); assertEquals(4, r.portions)
-        assertEquals(listOf("Reis kochen.", "Lachs braten."), r.steps); assertEquals(2, r.ingredients.size)
+        assertEquals(listOf("Reis kochen.", "Lachs braten."), r.steps.map { it.text }); assertEquals(2, r.ingredients.size)
         assertNull(SchemaOrg.parse("<html></html>"))
     }
 
@@ -67,7 +67,7 @@ class LogicTest {
         val r = TextImport.parse("Pfannkuchen\nZutaten:\n- 250 g Mehl\n- 2 Eier\nZubereitung\n1. Teig rühren.\n2. Ausbacken.")
         assertEquals("Pfannkuchen", r.title)
         assertEquals(listOf("Mehl", "Eier"), r.ingredients.map { it.name })
-        assertEquals(listOf("Teig rühren.", "Ausbacken."), r.steps)
+        assertEquals(listOf("Teig rühren.", "Ausbacken."), r.steps.map { it.text })
     }
 
     @Test fun textOhneUeberschriften() {
@@ -104,5 +104,23 @@ Guten Appetit!"""
         assertTrue(AiImport.parse("Hier ist leider kein Rezept.").isEmpty())
         assertEquals(1, AiImport.parse("""[{"title":"A"}]""").size)
         assertTrue(AiImport.parse(AiImport.prompt(Defaults.db())).isEmpty())
+    }
+
+    @Test fun schrittMitGeraeteangaben() {
+        assertEquals("5 Min. · 100 °C · Stufe 2 · Linkslauf", Step("x", 300, 100, "2", true).deviceLine())
+        assertEquals("1 Min. 30 Sek. · Rühren", Step("x", 90, 0, "Rühren").deviceLine())
+        assertEquals("", Step("x").deviceLine())
+        val antwort = """{"recipes":[{"title":"Risotto","methods":["Monsieur Cuisine"],"steps":[
+            {"text":"Zwiebeln hacken","minutes":0,"seconds":5,"tempC":0,"level":"5","reverse":false},
+            {"text":"Reis anbraten","minutes":3,"seconds":0,"tempC":120,"level":"1","reverse":true},"Servieren"]}]}"""
+        val d = AiImport.parse(antwort).single()
+        assertEquals(listOf("Zwiebeln hacken", "Reis anbraten", "Servieren"), d.recipe.steps.map { it.text })
+        assertEquals(Step("Reis anbraten", 180, 120, "1", true), d.recipe.steps[1])
+        assertEquals(Step("Servieren"), d.recipe.steps[2])
+        val x = AiImport.resolve(Defaults.db(), d)
+        assertEquals(listOf("m_mc"), x.recipe.methodIds)
+        // alte Daten mit Schritten als Text bleiben lesbar
+        val alt = org.json.JSONObject("""{"recipes":[{"id":"1","title":"Alt","steps":["a","b"]}]}""")
+        assertEquals(listOf(Step("a"), Step("b")), DbJson.fromJson(alt).recipes[0].steps)
     }
 }
