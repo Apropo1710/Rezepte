@@ -23,6 +23,9 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1 + runNumber
+        // Nur 64-Bit-ARM (alle aktuellen Redmi- und Samsung-Handys) und nur Deutsch/Englisch: spart rund die Hälfte der Größe.
+        ndk { abiFilters += listOf("arm64-v8a") }
+        resourceConfigurations += listOf("de", "en")
         versionName = if (isRelease) "1.0.$runNumber" else "0.1.$runNumber"
         buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
     }
