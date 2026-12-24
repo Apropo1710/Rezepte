@@ -15,6 +15,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** Die Dichte ohne die Schriftstufe der App, damit der Kochmodus unverändert bleibt. */
+val LocalBaseDensity = compositionLocalOf<androidx.compose.ui.unit.Density> { error("LocalBaseDensity fehlt") }
+
+val TextScales = listOf("Normal" to 1f, "Groß" to 1.2f, "Sehr groß" to 1.4f)
+
 /** Einfache Navigation ohne Zusatzbibliothek. */
 object Nav {
     var screen by mutableStateOf<Screen>(Screen.Home)

@@ -36,6 +36,13 @@ import androidx.compose.ui.text.input.KeyboardType
 
 @Composable
 fun RezepteApp() {
+    val sys = androidx.compose.ui.platform.LocalDensity.current
+    val scaled = androidx.compose.ui.unit.Density(sys.density, sys.fontScale * AppState.textScale)
+    CompositionLocalProvider(LocalBaseDensity provides sys, androidx.compose.ui.platform.LocalDensity provides scaled) { RezepteAppContent() }
+}
+
+@Composable
+fun RezepteAppContent() {
     val screen = Nav.screen
     if (screen != Screen.Home) BackHandler { Nav.screen = if (screen == Screen.Labels) Screen.Settings else Screen.Home }
     Surface(Modifier.fillMaxSize(), color = Bg) {
@@ -66,6 +73,9 @@ fun HomeScreen() {
     var showImport by remember { mutableStateOf(false) }
     var showFilter by remember { mutableStateOf(false) }
     val list = Search.filter(db, f)
+    val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val cardHeight = (((screenW - 44) / 2f) * 3f / 4f + 112f * fs).dp
     val names = (db.categories + db.methods + db.meals).associate { it.id to it.name }
     val active = (f.mealIds + f.categoryIds + f.methodIds).mapNotNull { id -> names[id]?.let { id to it } }
     Box(Modifier.fillMaxSize()) {
@@ -107,13 +117,13 @@ fun HomeScreen() {
             LazyVerticalGrid(GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)) {
                 items(list, key = { it.id }) { r ->
-                    Column(Modifier.height(228.dp).background(Card, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).clickable { Nav.screen = Screen.Detail(r.id) }) {
+                    Column(Modifier.height(cardHeight).background(Card, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).clickable { Nav.screen = Screen.Detail(r.id) }) {
                         RecipeImage(r, db, Modifier.fillMaxWidth().aspectRatio(4f / 3f), emojiSize = 42.sp, sample = 2)
                         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                             Text((if (r.favorite) "♥ " else "") + r.title, fontWeight = FontWeight.SemiBold, minLines = 2, maxLines = 2,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             val meta = (r.mealIds.take(1) + r.methodIds.take(2)).mapNotNull { names[it] } + durText(r.minutes)
-                            Text(meta.filter { it.isNotBlank() }.joinToString(" · "), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp),
+                            Text(meta.filter { it.isNotBlank() }.joinToString(" · "), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp),
                                 maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                     }
@@ -337,6 +347,11 @@ fun StepRow(n: Int, step: Step, size: androidx.compose.ui.unit.TextUnit, bigDevi
 /** Große Schrift, Display bleibt an. */
 @Composable
 fun CookMode(r: Recipe, onClose: () -> Unit) {
+    CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides LocalBaseDensity.current) { CookModeInner(r, onClose) }
+}
+
+@Composable
+fun CookModeInner(r: Recipe, onClose: () -> Unit) {
     val view = LocalView.current
     DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
     BackHandler { onClose() }
@@ -480,7 +495,7 @@ fun EditScreen(draft: Recipe) {
     }
 }
 
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen() {
     val c = LocalContext.current
@@ -532,6 +547,19 @@ fun SettingsScreen() {
             }
         }
         Text("Der Abgleich läuft im Heimnetz. Alle Rezepte liegen zusätzlich auf jedem Handy und sind auch ohne Netz da.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+        SectionHead("Schriftgröße")
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextScales.forEach { (label, v) ->
+                FilterChip(AppState.textScale == v, { AppState.setTextScale(v) }, { Text(label) })
+            }
+        }
+        RowCard(Modifier.padding(top = 10.dp)) {
+            Column {
+                Text("Vorschau", fontWeight = FontWeight.SemiBold)
+                Text("200 g Mehl, 2 EL Öl, 1 Prise Salz", color = Muted)
+            }
+        }
+        Text("Gilt für die ganze App außer dem Kochmodus und nur auf diesem Handy. Die Schriftgröße des Handys wird zusätzlich berücksichtigt.", color = Muted, fontSize = 13.sp)
         SectionHead("Verwalten")
         RowCard(onClick = { Nav.screen = Screen.Labels }) { Text("Mahlzeiten, Kategorien, Zubereitung"); Text("›") }
     }

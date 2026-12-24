@@ -11,12 +11,22 @@ enum class LabelKind { CATEGORY, METHOD, MEAL }
 object AppState {
     var db by mutableStateOf(Db())
         private set
+
+    /** Schriftgröße der App (ohne Kochmodus), nur auf diesem Handy gespeichert. */
+    var textScale by mutableStateOf(1f)
+        private set
+
+    fun setTextScale(v: Float) {
+        textScale = v
+        ctx?.let { Store.putString(it, "text_scale", v.toString()) }
+    }
     private var ctx: Context? = null
 
     fun init(c: Context) {
         if (ctx != null) return
         ctx = c.applicationContext
         db = Store.loadDb(c)
+        textScale = Store.getString(c, "text_scale", "1.0").toFloatOrNull()?.coerceIn(1f, 1.6f) ?: 1f
         Photos.cleanup(c, db)
         restartSync()
     }
