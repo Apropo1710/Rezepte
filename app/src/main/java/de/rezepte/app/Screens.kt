@@ -550,7 +550,7 @@ fun SettingsScreen() {
         SectionHead("Schriftgröße")
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextScales.forEach { (label, v) ->
-                FilterChip(AppState.textScale == v, { AppState.setTextScale(v) }, { Text(label) })
+                FilterChip(AppState.textScale == v, { AppState.changeTextScale(v) }, { Text(label) })
             }
         }
         RowCard(Modifier.padding(top = 10.dp)) {

@@ -16,7 +16,7 @@ object AppState {
     var textScale by mutableStateOf(1f)
         private set
 
-    fun setTextScale(v: Float) {
+    fun changeTextScale(v: Float) {
         textScale = v
         ctx?.let { Store.putString(it, "text_scale", v.toString()) }
     }
