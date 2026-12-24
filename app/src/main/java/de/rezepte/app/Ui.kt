@@ -24,6 +24,7 @@ val TextScales = listOf("Normal" to 1f, "Groß" to 1.2f, "Sehr groß" to 1.4f)
 object Nav {
     var screen by mutableStateOf<Screen>(Screen.Home)
     var pendingShare by mutableStateOf<String?>(null)
+    var pendingShareImages by mutableStateOf<List<android.net.Uri>>(emptyList())
 }
 
 sealed class Screen {

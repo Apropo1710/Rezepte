@@ -31,6 +31,11 @@ class MainActivity : ComponentActivity() {
     /** Geteilter Text: Link wird als Webseite geladen, sonst als Rezepttext gelesen. */
     private fun handleShare(i: Intent?) {
         if (i?.action != Intent.ACTION_SEND) return
+        if (i.type?.startsWith("image/") == true) {
+            val uri = androidx.core.content.IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, android.net.Uri::class.java)
+            if (uri != null) Nav.pendingShareImages = listOf(uri)
+            return
+        }
         val t = i.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
         if (t.isNotEmpty()) Nav.pendingShare = t
     }

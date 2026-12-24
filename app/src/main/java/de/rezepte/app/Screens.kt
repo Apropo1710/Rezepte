@@ -63,8 +63,10 @@ fun RezepteAppContent() {
 /** Geteilter Link oder Text öffnet direkt den Import. */
 @Composable
 fun ShareHandler() {
-    val shared = Nav.pendingShare ?: return
-    ImportDialog(initial = shared, onClose = { Nav.pendingShare = null })
+    val shared = Nav.pendingShare
+    val images = Nav.pendingShareImages
+    if (shared != null) ImportDialog(initial = shared, onClose = { Nav.pendingShare = null })
+    else if (images.isNotEmpty()) ImportDialog(initial = "", initialImages = images, onClose = { Nav.pendingShareImages = emptyList() })
 }
 
 @Composable
@@ -180,8 +182,9 @@ fun FilterSheet(f: Filters, count: Int, onChange: (Filters) -> Unit, onClose: ()
 }
 
 @Composable
-fun ImportDialog(initial: String, onClose: () -> Unit) {
+fun ImportDialog(initial: String, onClose: () -> Unit, initialImages: List<android.net.Uri> = emptyList()) {
     var text by remember { mutableStateOf(initial) }
+    var info by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var drafts by remember { mutableStateOf<List<Draft>?>(null) }
@@ -190,6 +193,22 @@ fun ImportDialog(initial: String, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     fun openEditor(r: Recipe) { onClose(); Nav.screen = Screen.Edit(r) }
+    fun runOcr(uris: List<android.net.Uri>) {
+        busy = true; error = null; info = null
+        scope.launch {
+            try {
+                val t = Ocr.recognize(ctx, uris)
+                if (t.isBlank()) error = "Im Bild wurde kein Text erkannt."
+                else { text = t; info = "Text erkannt. Prüfe ihn, verbessere ihn bei Bedarf und tippe auf Weiter." }
+            } catch (e: Exception) {
+                error = "Texterkennung fehlgeschlagen: " + (e.message ?: e.javaClass.simpleName)
+            } finally { busy = false }
+        }
+    }
+    val pickImages = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(6)
+    ) { uris -> if (uris.isNotEmpty()) runOcr(uris) }
+    LaunchedEffect(Unit) { if (initialImages.isNotEmpty()) runOcr(initialImages) }
     fun run() {
         val t = text.trim()
         if (t.isEmpty()) { error = "Bitte Link oder Text einfügen."; return }
@@ -208,13 +227,17 @@ fun ImportDialog(initial: String, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose) {
         Column(Modifier.background(Bg, RoundedCornerShape(24.dp)).padding(18.dp).verticalScroll(rememberScrollState())) {
             Text("Rezept hinzufügen", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("Füge einen Link, einen Rezepttext oder die Antwort einer KI-App ein. Diktieren geht mit dem Mikrofon deiner Tastatur.",
+            Text("Füge einen Link, einen Rezepttext oder die Antwort einer KI-App ein, oder lies einen Screenshot ein. Diktieren geht mit dem Mikrofon deiner Tastatur.",
                 color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
             OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 260.dp),
                 placeholder = { Text("https://… oder Text") })
+            info?.let { Text(it, color = Color(0xFF7BD88F), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
             error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
-            BigButton(if (busy) "Lade …" else "Weiter") { if (!busy) run() }
+            BigButton(if (busy) "Bitte warten …" else "Weiter") { if (!busy) run() }
+            BigButton("Aus Screenshot oder Foto (Text erkennen)", secondary = true) {
+                if (!busy) pickImages.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
             BigButton(if (copied) "Kopiert. Jetzt in ChatGPT oder Claude einfügen" else "Anweisung für KI-App kopieren", secondary = true) {
                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(AiImport.prompt(AppState.db))); copied = true
             }
