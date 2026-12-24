@@ -293,6 +293,7 @@ fun PreviewDialog(drafts: List<Draft>, onBack: () -> Unit, onDone: () -> Unit, o
     val ctx = LocalContext.current
     val dup = drafts.map { AiImport.isDuplicate(db, it) }
     Dialog(onDismissRequest = onBack, properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false)) {
+        CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides TextC) {
         Column(Modifier.background(Bg, RoundedCornerShape(24.dp)).padding(18.dp)) {
             Text("${drafts.size} Rezept${if (drafts.size == 1) "" else "e"} gefunden", fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text("Tippe bei einem Rezept auf „Prüfen“, um es anzusehen, zu ändern und zu speichern. Danach kommst du hierher zurück.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
@@ -313,6 +314,7 @@ fun PreviewDialog(drafts: List<Draft>, onBack: () -> Unit, onDone: () -> Unit, o
                 }
             }
             BigButton("Fertig, Rest verwerfen", secondary = true) { onBack() }
+        }
         }
     }
 }
