@@ -217,6 +217,7 @@ fun ImportDialog(initial: String, onClose: () -> Unit) {
 @Composable
 fun PreviewDialog(drafts: List<Draft>, onBack: () -> Unit, onDone: () -> Unit) {
     val db = AppState.db
+    val ctx = LocalContext.current
     val dup = drafts.map { AiImport.isDuplicate(db, it) }
     var chosen by remember { mutableStateOf(drafts.indices.filter { !dup[it] }.toSet()) }
     Dialog(onDismissRequest = onBack) {
@@ -240,7 +241,8 @@ fun PreviewDialog(drafts: List<Draft>, onBack: () -> Unit, onDone: () -> Unit) {
                 }
             }
             BigButton("${chosen.size} übernehmen") {
-                if (chosen.isNotEmpty()) { AppState.importDrafts(drafts.filterIndexed { i, _ -> i in chosen }); onDone() }
+                if (chosen.isNotEmpty()) { AppState.importDrafts(drafts.filterIndexed { i, _ -> i in chosen })
+                    android.widget.Toast.makeText(ctx, "${chosen.size} Rezept(e) übernommen", android.widget.Toast.LENGTH_SHORT).show(); onDone() }
             }
             BigButton("Zurück", secondary = true) { onBack() }
         }
@@ -472,16 +474,21 @@ fun EditScreen(draft: Recipe) {
                 minutes = minutes.toIntOrNull() ?: 0, tempC = temp.toIntOrNull() ?: 0, portions = (portions.toIntOrNull() ?: 2).coerceAtLeast(1), note = note.trim()
             )
             AppState.saveRecipe(r)
+            android.widget.Toast.makeText(ctx, "Rezept gespeichert", android.widget.Toast.LENGTH_SHORT).show()
             Nav.screen = Screen.Detail(r.id)
         }
     }
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun SettingsScreen() {
     val c = LocalContext.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     var on by remember { mutableStateOf(Sync.enabled(c)) }
     var url by remember { mutableStateOf(Sync.url(c)) }
+    val working = on && !Sync.connected && Sync.error == null
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         TextButton(onClick = { Nav.screen = Screen.Home }) { Text("‹ Zurück", color = Accent) }
         Title("Einstellungen")
@@ -491,11 +498,40 @@ fun SettingsScreen() {
             Switch(on, { on = it; Store.putBool(c, "sync_on", it); AppState.restartSync() })
         }
         OutlinedTextField(url, { url = it }, singleLine = true, label = { Text("Adresse, z. B. 192.168.0.10") }, modifier = Modifier.fillMaxWidth())
-        BigButton("Adresse speichern und verbinden", secondary = true) {
-            url = Sync.normalize(url); Store.putString(c, "iobroker_url", url); AppState.restartSync()
+        BigButton(if (working) "Verbinde …" else "Adresse speichern und verbinden", secondary = true) {
+            if (working) return@BigButton
+            focus.clearFocus(); keyboard?.hide()
+            url = Sync.normalize(url); Store.putString(c, "iobroker_url", url)
+            on = true; Store.putBool(c, "sync_on", true)
+            AppState.restartSync()
         }
-        Text("Status: ${Sync.status}", color = Muted, modifier = Modifier.padding(top = 8.dp))
-        Text("Der Abgleich läuft im Heimnetz. Alle Rezepte liegen zusätzlich auf jedem Handy und sind auch ohne Netz da.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(10.dp))
+        when {
+            !on -> Text("Sync ist aus. Die Rezepte bleiben nur auf diesem Handy.", color = Muted)
+            Sync.connected -> Row(
+                Modifier.fillMaxWidth().background(Color(0xFF163322), RoundedCornerShape(14.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.CheckCircle, null, tint = Color(0xFF7BD88F))
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text("Verbunden", color = Color(0xFF7BD88F), fontWeight = FontWeight.Bold)
+                    Text("Adresse gespeichert, Rezepte werden abgeglichen.", color = Muted, fontSize = 12.sp)
+                }
+            }
+            Sync.error != null -> Row(
+                Modifier.fillMaxWidth().background(Color(0xFF3A1A18), RoundedCornerShape(14.dp)).padding(14.dp), verticalAlignment = Alignment.Top
+            ) {
+                Icon(Icons.Default.Error, null, tint = Color(0xFFFF8A80))
+                Spacer(Modifier.width(10.dp))
+                Text(Sync.error ?: "", color = Color(0xFFFF8A80))
+            }
+            else -> Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(Sync.status, color = Muted)
+            }
+        }
+        Text("Der Abgleich läuft im Heimnetz. Alle Rezepte liegen zusätzlich auf jedem Handy und sind auch ohne Netz da.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
         SectionHead("Verwalten")
         RowCard(onClick = { Nav.screen = Screen.Labels }) { Text("Mahlzeiten, Kategorien, Zubereitung"); Text("›") }
     }
@@ -504,6 +540,7 @@ fun SettingsScreen() {
 @Composable
 fun LabelsScreen() {
     val db = AppState.db.live()
+    val ctxL = LocalContext.current
     var editing by remember { mutableStateOf<Pair<LabelKind, Label>?>(null) }
     fun groupItems(scope: androidx.compose.foundation.lazy.LazyListScope, title: String, kind: LabelKind, list: List<Label>, prefix: String) {
         scope.item { SectionHead(title) }
@@ -530,7 +567,7 @@ fun LabelsScreen() {
                 OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") })
                 OutlinedTextField(emoji, { emoji = it.take(4) }, singleLine = true, label = { Text("Symbol (Emoji)") }, modifier = Modifier.padding(top = 8.dp))
             } },
-            confirmButton = { TextButton(onClick = { if (name.isNotBlank()) AppState.saveLabel(kind, l.copy(name = name.trim(), emoji = emoji.trim())); editing = null }) { Text("Speichern") } },
+            confirmButton = { TextButton(onClick = { if (name.isNotBlank()) { AppState.saveLabel(kind, l.copy(name = name.trim(), emoji = emoji.trim())); android.widget.Toast.makeText(ctxL, "Gespeichert", android.widget.Toast.LENGTH_SHORT).show() }; editing = null }) { Text("Speichern") } },
             dismissButton = { Row {
                 if (!isNew) TextButton(onClick = { AppState.deleteLabel(kind, l); editing = null }) { Text("Löschen") }
                 TextButton(onClick = { editing = null }) { Text("Abbrechen") }

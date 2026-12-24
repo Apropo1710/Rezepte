@@ -25,6 +25,19 @@ object Sync {
         private set
     var connected by mutableStateOf(false)
         private set
+    /** Verständliche Fehlermeldung, null solange kein Fehler vorliegt. */
+    var error by mutableStateOf<String?>(null)
+        private set
+
+    private fun friendly(raw: String): String = when {
+        raw.contains("timeout", true) || raw.contains("timed out", true) ->
+            "Keine Antwort vom ioBroker. Bist du im Heimnetz (WLAN) und stimmt die Adresse?"
+        raw.contains("refused", true) || raw.contains("failed to connect", true) || raw.contains("unreachable", true) ->
+            "Der ioBroker ist unter dieser Adresse nicht erreichbar. Prüfe Adresse, Port und ob der ws-Adapter läuft."
+        raw.contains("unable to resolve", true) || raw.contains("unknown host", true) ->
+            "Die Adresse ist unbekannt. Prüfe die Schreibweise."
+        else -> "Verbindung fehlgeschlagen ($raw)."
+    }
 
     private val main = Handler(Looper.getMainLooper())
     private var socket: IoBrokerSocket? = null
@@ -50,6 +63,7 @@ object Sync {
 
     fun start(c: Context, current: () -> Db, onMerged: (Db) -> Unit) {
         stop()
+        error = null
         local = current; apply = onMerged; appCtx = c.applicationContext; inFlight.clear()
         if (!enabled(c)) { status = "Aus"; return }
         val url = url(c)
@@ -59,7 +73,7 @@ object Sync {
         socket = s
         s.on("connect") { main.post { onConnected() } }
         s.on("disconnect") { main.post { connected = false; status = "Verbindung getrennt, versuche erneut …" } }
-        s.on("connect_error") { a -> main.post { connected = false; status = "Keine Verbindung: " + (a.firstOrNull()?.toString() ?: "unbekannt") } }
+        s.on("connect_error") { a -> main.post { connected = false; error = friendly(a.firstOrNull()?.toString() ?: "unbekannt"); status = "Keine Verbindung" } }
         s.on("stateChange") { a ->
             val id = a.getOrNull(0) as? String ?: return@on
             val st = a.getOrNull(1) as? JSONObject ?: return@on
@@ -73,6 +87,9 @@ object Sync {
             main.post { mergeIn(remote) }
         }
         s.connect()
+        main.postDelayed({
+            if (socket === s && !connected && error == null) error = friendly("timeout")
+        }, 10_000)
     }
 
     fun stop() { socket?.disconnect(); socket = null; connected = false }
@@ -97,6 +114,7 @@ object Sync {
 
     private fun onConnected() {
         connected = true
+        error = null
         status = "Verbunden, gleiche ab …"
         ensure { remote ->
             if (remote == null) push(local()) else mergeIn(remote)
