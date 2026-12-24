@@ -19,7 +19,10 @@ class MainActivity : ComponentActivity() {
         )
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         AppState.init(this)
-        handleShare(intent)
+        if (savedInstanceState != null) {
+            // Android hat die App im Hintergrund beendet oder neu aufgebaut: dort weitermachen, wo man war, und das alte Teilen nicht wiederholen.
+            if (Nav.screen == Screen.Home && Nav.pendingDrafts.isEmpty()) UiState.restore(this)
+        } else handleShare(intent)
         setContent { RezepteTheme { RezepteApp() } }
     }
 

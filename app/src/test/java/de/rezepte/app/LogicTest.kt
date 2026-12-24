@@ -190,4 +190,14 @@ Guten Appetit!"""
         assertEquals("Für den Teig", ai.ingredients[0].name)
         assertEquals(Step("Milch erhitzen.", 420, 90, "3", false), ai.steps.single())
     }
+
+    @Test fun entwuerfeUeberstehenNeustart() {
+        val d = Draft(Recipe(title = "Muffins", portions = 12, minutes = 30, tempC = 180, note = "n",
+            ingredients = listOf(Ingredient(null, "", "Für den Teig", true), Ingredient(250.0, "g", "Mehl"), Ingredient(null, "", "Salz")),
+            steps = listOf(Step("Milch erhitzen.", 420, 90, "3", true), Step("Backen."))), listOf("Kuchen"), listOf("Backofen"), listOf("Nachtisch"))
+        val back = AiImport.parse(AiImport.toJson(listOf(d)))
+        assertEquals(listOf(d.copy(recipe = d.recipe.copy(id = back[0].recipe.id))), back)
+        val r = DbJson.recipeFromJson(DbJson.recipeToJson(d.recipe))
+        assertEquals(d.recipe, r)
+    }
 }

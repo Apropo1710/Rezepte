@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,7 +78,7 @@ fun ShareHandler() {
 fun HomeScreen() {
     val db = AppState.db
     var f by remember { mutableStateOf(Filters()) }
-    var showImport by remember { mutableStateOf(false) }
+    var showImport by rememberSaveable { mutableStateOf(false) }
     var showFilter by remember { mutableStateOf(false) }
     val list = Search.filter(db, f)
     val names = (db.categories + db.methods + db.meals).associate { it.id to it.name }
@@ -229,11 +230,11 @@ fun FilterSheet(f: Filters, count: Int, onChange: (Filters) -> Unit, onClose: ()
 
 @Composable
 fun ImportDialog(initial: String, onClose: () -> Unit, initialImages: List<android.net.Uri> = emptyList()) {
-    var text by remember { mutableStateOf(initial) }
+    var text by rememberSaveable { mutableStateOf(initial) }
     var info by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var copied by remember { mutableStateOf(false) }
+    var copied by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -242,8 +243,10 @@ fun ImportDialog(initial: String, onClose: () -> Unit, initialImages: List<andro
     fun showDrafts(ai: List<Draft>) {
         if (ai.size == 1 && !AiImport.isDuplicate(AppState.db, ai[0])) openEditor(AppState.prepareDraft(ai[0])) else { onClose(); Nav.pendingDrafts = ai }
     }
-    var sent by remember { mutableStateOf(false) }
-    var lastImages by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
+    var sent by rememberSaveable { mutableStateOf(false) }
+    var lastImages by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver<List<android.net.Uri>, String>(
+        save = { l -> l.map { it.toString() } }, restore = { l -> l.map { android.net.Uri.parse(it) } }
+    )) { mutableStateOf<List<android.net.Uri>>(emptyList()) }
     fun sendImages(uris: List<android.net.Uri>) {
         busy = true; error = null; info = null
         scope.launch {
@@ -507,6 +510,15 @@ fun EditScreen(draft: Recipe) {
     var note by remember { mutableStateOf(draft.note) }
     var newCat by remember { mutableStateOf("") }
     var newMeth by remember { mutableStateOf("") }
+    fun build() = draft.copy(
+        title = title.trim(), categoryIds = cats.toList(), methodIds = meths.toList(), mealIds = mealSel.toList(), photo = photo,
+        ingredients = SchemaOrg.mergeBroken(ings.lines()).map {
+            if (it.trimStart().startsWith("##")) Ingredient(null, "", it.trimStart().trimStart('#').trim(), heading = true) else SchemaOrg.parseIngredient(it)
+        }.filter { it.name.isNotBlank() },
+        steps = steps.map { it.copy(text = it.text.trim(), level = it.level.trim()) }.filter { it.text.isNotEmpty() },
+        minutes = minutes.toIntOrNull() ?: 0, tempC = temp.toIntOrNull() ?: 0, portions = (portions.toIntOrNull() ?: 2).coerceAtLeast(1), note = note.trim()
+    )
+    LaunchedEffect(title, cats, meths, mealSel, photo, ings, steps.toList(), minutes, temp, portions, note) { UiState.saveWip(ctx, build()) }
     val back = { Nav.screen = if (AppState.db.recipes.any { it.id == draft.id && !it.deleted }) Screen.Detail(draft.id) else Screen.Home }
     BackHandler { back() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -585,14 +597,7 @@ fun EditScreen(draft: Recipe) {
         OutlinedTextField(note, { note = it }, label = { Text("Notiz") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
         BigButton("Speichern") {
             if (title.isBlank()) return@BigButton
-            val r = draft.copy(
-                title = title.trim(), categoryIds = cats.toList(), methodIds = meths.toList(), mealIds = mealSel.toList(), photo = photo,
-                ingredients = SchemaOrg.mergeBroken(ings.lines()).map {
-                    if (it.trimStart().startsWith("##")) Ingredient(null, "", it.trimStart().trimStart('#').trim(), heading = true) else SchemaOrg.parseIngredient(it)
-                }.filter { it.name.isNotBlank() },
-                steps = steps.map { it.copy(text = it.text.trim(), level = it.level.trim()) }.filter { it.text.isNotEmpty() },
-                minutes = minutes.toIntOrNull() ?: 0, tempC = temp.toIntOrNull() ?: 0, portions = (portions.toIntOrNull() ?: 2).coerceAtLeast(1), note = note.trim()
-            )
+            val r = build()
             AppState.saveRecipe(r)
             android.widget.Toast.makeText(ctx, "Rezept gespeichert", android.widget.Toast.LENGTH_SHORT).show()
             Nav.screen = Screen.Detail(r.id)

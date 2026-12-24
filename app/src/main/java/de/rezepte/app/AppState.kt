@@ -30,6 +30,7 @@ object AppState {
         ctx?.let { Store.putString(it, "text_scale", v.toString()) }
     }
     private var ctx: Context? = null
+    val context: Context? get() = ctx
 
     fun init(c: Context) {
         if (ctx != null) return

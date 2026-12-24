@@ -121,6 +121,9 @@ object DbJson {
         o.optLong("updatedAt"), o.optBoolean("deleted")
     )
 
+    fun recipeToJson(r: Recipe): JSONObject = recipe(r)
+    fun recipeFromJson(o: JSONObject): Recipe = recipe(o)
+
     private fun recipe(r: Recipe) = JSONObject()
         .put("id", r.id).put("title", r.title)
         .put("categoryIds", JSONArray(r.categoryIds)).put("methodIds", JSONArray(r.methodIds)).put("mealIds", JSONArray(r.mealIds))

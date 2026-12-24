@@ -51,6 +51,20 @@ Regeln:
 """.trim()
     }
 
+    /** Gegenstück zu parse: schreibt Entwürfe im selben Format, damit sie einen Neustart der App überstehen. */
+    fun toJson(drafts: List<Draft>): String = JSONObject().put("recipes", JSONArray(drafts.map { d ->
+        val r = d.recipe
+        JSONObject().put("title", r.title).put("meals", JSONArray(d.meals)).put("categories", JSONArray(d.categories)).put("methods", JSONArray(d.methods))
+            .put("minutes", r.minutes).put("tempC", r.tempC).put("portions", r.portions).put("note", r.note)
+            .put("ingredients", JSONArray(r.ingredients.map {
+                if (it.heading) JSONObject().put("heading", it.name)
+                else JSONObject().put("amount", it.amount ?: JSONObject.NULL).put("unit", it.unit).put("name", it.name)
+            }))
+            .put("steps", JSONArray(r.steps.map {
+                JSONObject().put("text", it.text).put("seconds", it.seconds).put("tempC", it.tempC).put("level", it.level).put("reverse", it.reverse)
+            }))
+    })).toString()
+
     /** Findet alle Rezepte in der Antwort. Leere Liste, wenn keine JSON-Struktur mit Rezepten gefunden wurde. */
     fun parse(text: String): List<Draft> {
         for (candidate in candidates(text)) {

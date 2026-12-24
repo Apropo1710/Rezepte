@@ -20,13 +20,67 @@ val LocalBaseDensity = compositionLocalOf<androidx.compose.ui.unit.Density> { er
 
 val TextScales = listOf("Normal" to 1f, "Groß" to 1.2f, "Sehr groß" to 1.4f)
 
-/** Einfache Navigation ohne Zusatzbibliothek. */
+/** Einfache Navigation ohne Zusatzbibliothek. Der Stand wird mitgeschrieben, damit er ein Beenden der App im Hintergrund überlebt. */
 object Nav {
-    var screen by mutableStateOf<Screen>(Screen.Home)
+    private var current by mutableStateOf<Screen>(Screen.Home)
+    var screen: Screen
+        get() = current
+        set(v) { current = v; UiState.onScreen(v) }
+
     var pendingShare by mutableStateOf<String?>(null)
+
+    private var drafts by mutableStateOf<List<Draft>>(emptyList())
     /** Gefundene KI-Rezepte, die noch geprüft werden. Bleiben erhalten, bis sie gespeichert oder verworfen sind. */
-    var pendingDrafts by mutableStateOf<List<Draft>>(emptyList())
+    var pendingDrafts: List<Draft>
+        get() = drafts
+        set(v) { drafts = v; UiState.onDrafts(v) }
+
     var pendingShareImages by mutableStateOf<List<android.net.Uri>>(emptyList())
+
+    fun restore(s: Screen, d: List<Draft>) { current = s; drafts = d }
+}
+
+/** Merkt sich Bildschirm, offene Prüfliste und das halb bearbeitete Rezept, falls Android die App im Hintergrund beendet. */
+object UiState {
+    const val WIP = "wip_edit"
+    private const val SCREEN = "ui_screen"
+    private const val DRAFTS = "ui_drafts"
+
+    fun onScreen(v: Screen) {
+        val c = AppState.context ?: return
+        Store.putString(c, SCREEN, when (v) {
+            is Screen.Detail -> "detail:" + v.id
+            is Screen.Edit -> "edit"
+            Screen.Settings -> "settings"
+            Screen.Labels -> "labels"
+            else -> ""
+        })
+        if (v !is Screen.Edit) Store.putString(c, WIP, "")
+    }
+
+    fun onDrafts(l: List<Draft>) {
+        val c = AppState.context ?: return
+        Store.putString(c, DRAFTS, if (l.isEmpty()) "" else AiImport.toJson(l))
+    }
+
+    fun saveWip(c: android.content.Context, r: Recipe) = Store.putString(c, WIP, DbJson.recipeToJson(r).toString())
+
+    /** Nur nach einem Neustart durch Android aufrufen, nicht bei einem normalen Start. */
+    fun restore(c: android.content.Context) {
+        val screen = Store.getString(c, SCREEN)
+        val restored: Screen = when {
+            screen.startsWith("detail:") -> screen.removePrefix("detail:").let { id ->
+                if (AppState.db.recipes.any { it.id == id && !it.deleted }) Screen.Detail(id) else Screen.Home
+            }
+            screen == "settings" -> Screen.Settings
+            screen == "labels" -> Screen.Labels
+            screen == "edit" -> runCatching { Screen.Edit(DbJson.recipeFromJson(org.json.JSONObject(Store.getString(c, WIP)))) }.getOrDefault(Screen.Home)
+            else -> Screen.Home
+        }
+        val raw = Store.getString(c, DRAFTS)
+        val drafts = if (raw.isBlank()) emptyList() else AiImport.parse(raw)
+        Nav.restore(restored, drafts)
+    }
 }
 
 sealed class Screen {
