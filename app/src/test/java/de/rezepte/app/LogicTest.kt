@@ -175,4 +175,19 @@ Guten Appetit!"""
         assertEquals(Ingredient(25.0, "Scheiben", "Bacon (Frühstücksspeck, ca. 250 g)"), r.ingredients[1])
         assertEquals(Ingredient(1.0, "Prise", "Pfeffer"), r.ingredients[2])
     }
+
+    @Test fun zutatenGruppenRoundtripUndKi() {
+        val r = Recipe(id = "g", title = "Kuchen", ingredients = listOf(Ingredient(null, "", "Für den Teig", true), Ingredient(200.0, "g", "Mehl")))
+        assertEquals(r, DbJson.fromJson(DbJson.toJson(Db(listOf(r)))).recipes.single())
+        // Ältere Daten ohne Feld bleiben lesbar
+        assertTrue(!DbJson.fromJson(DbJson.toJson(Db(listOf(r.copy(ingredients = listOf(Ingredient(1.0, "", "x"))))))).recipes.single().ingredients.single().heading)
+        val ai = AiImport.parse("""```json
+{"recipes":[{"title":"Muffins","portions":12,"ingredients":[{"heading":"Für den Teig:"},{"amount":250,"unit":"g","name":"Mehl"},{"group":"Außerdem"},{"amount":1,"unit":"Stück","name":"Ei"}],
+"steps":[{"text":"Milch erhitzen.","minutes":7,"level":"3","tempC":90}]}]}
+```""").single().recipe
+        assertEquals(12, ai.portions)
+        assertEquals(listOf(true, false, true, false), ai.ingredients.map { it.heading })
+        assertEquals("Für den Teig", ai.ingredients[0].name)
+        assertEquals(Step("Milch erhitzen.", 420, 90, "3", false), ai.steps.single())
+    }
 }

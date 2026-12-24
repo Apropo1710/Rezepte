@@ -197,22 +197,35 @@ fun ImportDialog(initial: String, onClose: () -> Unit, initialImages: List<andro
     val ctx = LocalContext.current
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     fun openEditor(r: Recipe) { onClose(); Nav.screen = Screen.Edit(r) }
-    fun runOcr(uris: List<android.net.Uri>) {
+    var sent by remember { mutableStateOf(false) }
+    var lastImages by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
+    fun sendImages(uris: List<android.net.Uri>) {
         busy = true; error = null; info = null
         scope.launch {
-            try {
-                val t = Ocr.recognize(ctx, uris)
-                if (t.isBlank()) error = "Im Bild wurde kein Text erkannt."
-                else { text = t; info = "Text erkannt. Prüfe ihn, verbessere ihn bei Bedarf und tippe auf Weiter." }
-            } catch (e: Exception) {
-                error = "Texterkennung fehlgeschlagen: " + (e.message ?: e.javaClass.simpleName)
-            } finally { busy = false }
+            val prepared = withContext(Dispatchers.IO) { AiShare.prepare(ctx, uris) }
+            busy = false
+            if (prepared.isEmpty()) { error = "Die Bilder konnten nicht gelesen werden."; return@launch }
+            val p = AiImport.prompt(AppState.db)
+            clipboard.setText(androidx.compose.ui.text.AnnotatedString(p))
+            lastImages = prepared; sent = true
+            runCatching { AiShare.send(ctx, prepared, p) }.onFailure { error = "Teilen ist nicht möglich: " + (it.message ?: it.javaClass.simpleName) }
         }
     }
     val pickImages = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(6)
-    ) { uris -> if (uris.isNotEmpty()) runOcr(uris) }
-    LaunchedEffect(Unit) { if (initialImages.isNotEmpty()) runOcr(initialImages) }
+        androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(10)
+    ) { uris -> if (uris.isNotEmpty()) sendImages(uris) }
+    var camUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val cam = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok ->
+        val u = camUri
+        if (ok && u != null) sendImages(listOf(u))
+    }
+    LaunchedEffect(Unit) { if (initialImages.isNotEmpty()) sendImages(initialImages) }
+    fun pasteAnswer() {
+        val t = clipboard.getText()?.text?.trim().orEmpty()
+        val ai = if (t.isEmpty()) emptyList() else AiImport.parse(t)
+        if (ai.isNotEmpty()) { error = null; drafts = ai }
+        else error = "In der Zwischenablage ist keine Rezept-Antwort. Kopiere zuerst die Antwort der KI-App (Kopieren-Symbol unter ihrer Antwort) und tippe dann nochmal hier."
+    }
     fun run() {
         val t = text.trim()
         if (t.isEmpty()) { error = "Bitte Link oder Text einfügen."; return }
@@ -231,22 +244,35 @@ fun ImportDialog(initial: String, onClose: () -> Unit, initialImages: List<andro
     Dialog(onDismissRequest = onClose) {
         Column(Modifier.background(Bg, RoundedCornerShape(24.dp)).padding(18.dp).verticalScroll(rememberScrollState())) {
             Text("Rezept hinzufügen", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("Füge einen Link, einen Rezepttext oder die Antwort einer KI-App ein, oder lies einen Screenshot ein. Diktieren geht mit dem Mikrofon deiner Tastatur.",
+            Text("So geht es am schnellsten: Bilder an eine KI-App wie ChatGPT oder Claude senden, ihre Antwort kopieren und hier einfügen.",
                 color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
-            OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 260.dp),
-                placeholder = { Text("https://… oder Text") })
-            info?.let { Text(it, color = Color(0xFF7BD88F), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
-            error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
-            BigButton(if (busy) "Bitte warten …" else "Weiter") { if (!busy) run() }
-            BigButton("Aus Screenshot oder Foto (Text erkennen)", secondary = true) {
+            BigButton(if (busy) "Bitte warten …" else "Bilder wählen und an KI-App senden") {
                 if (!busy) pickImages.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
             }
-            BigButton(if (copied) "Kopiert. Jetzt in ChatGPT oder Claude einfügen" else "Anweisung für KI-App kopieren", secondary = true) {
+            BigButton("Foto aufnehmen und senden", secondary = true) {
+                if (!busy) {
+                    val f = java.io.File(ctx.cacheDir, "photos").apply { mkdirs() }.let { java.io.File(it, "kamera_ki.jpg") }
+                    val u = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", f)
+                    camUri = u; cam.launch(u)
+                }
+            }
+            if (sent) {
+                Text("Die Anweisung liegt zusätzlich in der Zwischenablage. Falls die KI-App sie nicht übernommen hat, füge sie dort in das Textfeld ein. Wenn die Antwort fertig ist: Antwort kopieren, zurück zu dieser App, \"Antwort einfügen\" tippen.",
+                    color = Color(0xFF7BD88F), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                if (lastImages.isNotEmpty()) BigButton("Bilder nochmal senden", secondary = true) {
+                    runCatching { AiShare.send(ctx, lastImages, AiImport.prompt(AppState.db)) }
+                }
+            }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
+            BigButton("📋 Antwort einfügen") { pasteAnswer() }
+            error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+            Text("Oder Link beziehungsweise Rezepttext:", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+            OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp, max = 220.dp),
+                placeholder = { Text("https://… oder Text") })
+            BigButton("Weiter", secondary = true) { if (!busy) run() }
+            BigButton(if (copied) "Kopiert. Jetzt in ChatGPT oder Claude einfügen" else "Nur die Anweisung kopieren", secondary = true) {
                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(AiImport.prompt(AppState.db))); copied = true
             }
-            Text("Gib der KI-App die Anweisung zusammen mit Link, Text oder Screenshot. Ihre Antwort fügst du hier ein oder teilst sie an diese App.",
-                color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
             BigButton("Leeres Rezept anlegen", secondary = true) { openEditor(Recipe(portions = 2)) }
             BigButton("Abbrechen", secondary = true) { onClose() }
         }
@@ -270,7 +296,7 @@ fun PreviewDialog(drafts: List<Draft>, onBack: () -> Unit, onDone: () -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text(d.recipe.title, fontWeight = FontWeight.SemiBold)
                             Text(
-                                listOf("${d.recipe.ingredients.size} Zutaten", "${d.recipe.steps.size} Schritte") .plus(d.meals + d.categories + d.methods).joinToString(" · "),
+                                listOf("${d.recipe.ingredients.count { !it.heading }} Zutaten", "${d.recipe.steps.size} Schritte") .plus(d.meals + d.categories + d.methods).joinToString(" · "),
                                 color = Muted, fontSize = 12.sp
                             )
                             if (dup[i]) Text("Gibt es schon", color = Accent, fontSize = 12.sp)
@@ -325,6 +351,7 @@ fun DetailScreen(id: String) {
         if (r.ingredients.isNotEmpty()) SectionHead("Zutaten")
         r.ingredients.forEach { i ->
             val s = i.scaled(k)
+            if (s.heading) { Text(s.name, color = Accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp, bottom = 2.dp)); return@forEach }
             Row(Modifier.padding(vertical = 7.dp)) {
                 Text(listOfNotNull(s.amount?.let { fmt(it) }, s.unit.ifBlank { null }).joinToString(" "), color = Accent, fontWeight = FontWeight.Bold,
                     modifier = Modifier.widthIn(min = 84.dp).padding(end = 12.dp))
@@ -388,13 +415,16 @@ fun CookModeInner(r: Recipe, onClose: () -> Unit) {
         TextButton(onClick = onClose) { Text("✕ Beenden", color = Accent) }
         Text(r.title, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text("Das Display bleibt an.", color = Muted, modifier = Modifier.padding(bottom = 16.dp))
-        r.ingredients.forEach { i -> Text("• " + listOfNotNull(i.amount?.let { fmt(it) }, i.unit.ifBlank { null }, i.name).joinToString(" "), fontSize = 20.sp, modifier = Modifier.padding(bottom = 4.dp)) }
+        r.ingredients.forEach { i ->
+            if (i.heading) Text(i.name, color = Accent, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+            else Text("• " + listOfNotNull(i.amount?.let { fmt(it) }, i.unit.ifBlank { null }, i.name).joinToString(" "), fontSize = 20.sp, modifier = Modifier.padding(bottom = 4.dp))
+        }
         Spacer(Modifier.height(16.dp))
         r.steps.forEachIndexed { n, st -> StepRow(n + 1, st, 22.sp, bigDevice = true) }
     }
 }
 
-private fun ingToText(i: Ingredient) = listOfNotNull(i.amount?.let { fmt(it) }, i.unit.ifBlank { null }, i.name).joinToString(" ")
+private fun ingToText(i: Ingredient) = if (i.heading) "## " + i.name else listOfNotNull(i.amount?.let { fmt(it) }, i.unit.ifBlank { null }, i.name).joinToString(" ")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -499,6 +529,7 @@ fun EditScreen(draft: Recipe) {
             OutlinedTextField(portions, { portions = it.filter(Char::isDigit) }, label = { Text("Portionen") }, singleLine = true, keyboardOptions = kb, modifier = Modifier.weight(1f))
         }
         OutlinedTextField(ings, { ings = it }, label = { Text("Zutaten (eine pro Zeile, z. B. 2 EL Öl)") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 120.dp))
+        TextButton(onClick = { ings = (if (ings.isEmpty() || ings.endsWith("\n")) ings else ings + "\n") + "## " }) { Text("+ Zwischenüberschrift (z. B. Für den Teig)", color = Accent) }
         SectionHead("Schritte")
         steps.forEachIndexed { i, st ->
             StepEditCard(
@@ -513,7 +544,9 @@ fun EditScreen(draft: Recipe) {
             if (title.isBlank()) return@BigButton
             val r = draft.copy(
                 title = title.trim(), categoryIds = cats.toList(), methodIds = meths.toList(), mealIds = mealSel.toList(), photo = photo,
-                ingredients = SchemaOrg.mergeBroken(ings.lines()).map { SchemaOrg.parseIngredient(it) },
+                ingredients = SchemaOrg.mergeBroken(ings.lines()).map {
+                    if (it.trimStart().startsWith("##")) Ingredient(null, "", it.trimStart().trimStart('#').trim(), heading = true) else SchemaOrg.parseIngredient(it)
+                }.filter { it.name.isNotBlank() },
                 steps = steps.map { it.copy(text = it.text.trim(), level = it.level.trim()) }.filter { it.text.isNotEmpty() },
                 minutes = minutes.toIntOrNull() ?: 0, tempC = temp.toIntOrNull() ?: 0, portions = (portions.toIntOrNull() ?: 2).coerceAtLeast(1), note = note.trim()
             )

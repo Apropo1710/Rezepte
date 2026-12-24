@@ -20,7 +20,11 @@ data class Label(
     override val deleted: Boolean = false
 ) : Syncable
 
-data class Ingredient(val amount: Double?, val unit: String, val name: String) {
+/**
+ * Eine Zutat oder, mit heading = true, eine Zwischenüberschrift wie "Für den Teig". Ältere App-Versionen kennen
+ * das Feld nicht und zeigen die Überschrift als Zutat ohne Menge.
+ */
+data class Ingredient(val amount: Double?, val unit: String, val name: String, val heading: Boolean = false) {
     fun scaled(factor: Double) = if (amount == null) this else copy(amount = amount * factor)
 }
 
@@ -122,6 +126,7 @@ object DbJson {
         .put("categoryIds", JSONArray(r.categoryIds)).put("methodIds", JSONArray(r.methodIds)).put("mealIds", JSONArray(r.mealIds))
         .put("ingredients", JSONArray(r.ingredients.map {
             JSONObject().put("amount", it.amount ?: JSONObject.NULL).put("unit", it.unit).put("name", it.name)
+                .also { o -> if (it.heading) o.put("heading", true) }
         }))
         .put("steps", JSONArray(r.steps.map {
             JSONObject().put("text", it.text).put("seconds", it.seconds).put("tempC", it.tempC)
@@ -138,7 +143,7 @@ object DbJson {
         methodIds = o.optJSONArray("methodIds").strings(),
         mealIds = o.optJSONArray("mealIds").strings(),
         ingredients = o.optJSONArray("ingredients").objs().map {
-            Ingredient(if (it.isNull("amount")) null else it.optDouble("amount"), it.optString("unit"), it.optString("name"))
+            Ingredient(if (it.isNull("amount")) null else it.optDouble("amount"), it.optString("unit"), it.optString("name"), it.optBoolean("heading"))
         },
         steps = o.optJSONArray("steps").let { a ->
             if (a == null) emptyList() else (0 until a.length()).mapNotNull { i ->

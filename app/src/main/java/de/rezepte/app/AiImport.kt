@@ -19,7 +19,7 @@ object AiImport {
         val meths = db.live().methods.joinToString(", ") { it.name }
         val meals = db.live().meals.joinToString(", ") { it.name }
         return """
-Wandle das Rezept oder die Rezepte, die ich dir gleich gebe (Text, Link oder Screenshot), in dieses JSON-Format um.
+Wandle das Rezept oder die Rezepte, die ich dir gebe (Bilder, Screenshots, Link oder Text), in dieses JSON-Format um.
 Antworte nur mit einem JSON-Codeblock und ohne weiteren Text. Mehrere Rezepte kommen in die Liste "recipes".
 
 {"recipes":[{
@@ -30,20 +30,24 @@ Antworte nur mit einem JSON-Codeblock und ohne weiteren Text. Mehrere Rezepte ko
   "minutes":0,
   "tempC":0,
   "portions":2,
-  "ingredients":[{"amount":2,"unit":"EL","name":"Öl"}],
+  "ingredients":[{"heading":"Für den Teig"},{"amount":2,"unit":"EL","name":"Öl"}],
   "steps":[{"text":"Erster Schritt.","minutes":0,"seconds":0,"tempC":0,"level":"","reverse":false}],
   "note":""
 }]}
 
 Regeln:
+- Lies alle Bilder sorgfältig. Mehrere Bilder in Reihenfolge gehören meist zu einem Rezept, füge sie zusammen. Behalte den Wortlaut, korrigiere nur offensichtliche Lesefehler.
 - Alle Texte auf Deutsch, Mengen als Zahl (Brüche als Dezimalzahl, ohne Menge: null), Einheit kurz (g, ml, EL, TL, Stück, Prise).
+- Zutatengruppen wie "Für den Teig", "Für den Pudding", "Außerdem": als eigenen Eintrag {"heading":"Für den Teig"} direkt vor den zugehörigen Zutaten in "ingredients". Sie sind nie ein Schritt.
+- Steht dort "Zutaten für 12 Stück" oder "für 4 Personen", ist das die Zahl in portions (hier 12 oder 4).
 - minutes ist die Gesamtzeit in Minuten, tempC die wichtigste Temperatur in °C (0, wenn keine genannt ist). Nichts erfinden.
 - meals (Mahlzeit): wähle passende aus dieser Liste, bei Bedarf eine neue: $meals
 - categories: wähle passende aus dieser Liste, bei Bedarf eine neue: $cats
 - methods (Zubereitung): wähle passende aus dieser Liste, bei Bedarf eine neue: $meths
-- Jeder Schritt ein eigener Eintrag, ohne Nummerierung.
-- Bei Schritten für Küchenmaschinen mit Kochfunktion (Monsieur Cuisine, Thermomix): minutes/seconds (Dauer), tempC, level (Stufe, z. B. "2") und reverse (true bei Linkslauf) ausfüllen, sonst 0, "" und false.
-- Ist ein Rezept für die Monsieur Cuisine, nimm bei methods "Monsieur Cuisine".
+- Jeder Schritt ein eigener Eintrag, ohne Nummerierung. Überschriften wie "Zubereitung" sind keine Schritte.
+- Angaben zu Zeit, Temperatur und Stufe nicht im Text des Schritts lassen, sondern in die Felder übernehmen. Beispiel: "7 Min. | Stufe 3 | 90 °C" wird minutes 7, level "3", tempC 90. Linkslauf: reverse true. Fehlt eine Angabe: 0, "" und false. Der text bleibt die Handlung, etwa "Zucker und Milch erhitzen."
+- Nährwerte (kcal, Eiweiß, Fett, Kohlenhydrate) und Werbetexte sind kein Schritt. Lass sie weg oder schreibe sie kurz in "note".
+- Ist ein Rezept für die Monsieur Cuisine oder den Thermomix, nimm bei methods "Monsieur Cuisine".
 """.trim()
     }
 
@@ -68,7 +72,9 @@ Regeln:
         val ings = o.optJSONArray("ingredients") ?: o.optJSONArray("zutaten")
         val ingredients = if (ings == null) emptyList() else (0 until ings.length()).mapNotNull { i ->
             when (val e = ings.opt(i)) {
-                is JSONObject -> Ingredient(
+                is JSONObject -> if (e.optString("heading").ifBlank { e.optString("group") }.isNotBlank()) {
+                    Ingredient(null, "", e.optString("heading").ifBlank { e.optString("group") }.trim().trimEnd(':'), heading = true)
+                } else Ingredient(
                     if (e.isNull("amount") || !e.has("amount")) null else e.optString("amount").replace(',', '.').toDoubleOrNull(),
                     e.optString("unit").trim(), e.optString("name").trim()
                 ).takeIf { it.name.isNotEmpty() }
