@@ -37,6 +37,17 @@ jobs:
           name: Rezepte-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
+      - name: Debug-APK als Download im Release testversion bereitstellen
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Rezepte-Test.apk
+          git tag -f testversion "$GITHUB_SHA"
+          git push origin refs/tags/testversion --force
+          gh release view testversion >/dev/null 2>&1 || gh release create testversion --prerelease --title "Rezepte Testversion" --notes "Testversion"
+          gh release edit testversion --prerelease --title "Rezepte Testversion" --notes "Automatisch gebaute Testversion (Debug). Quellstand: $GITHUB_SHA. Zum Installieren die Datei Rezepte-Test.apk laden."
+          gh release upload testversion Rezepte-Test.apk --clobber
       - name: Protokoll bei Fehler ablegen
         if: failure()
         run: |
