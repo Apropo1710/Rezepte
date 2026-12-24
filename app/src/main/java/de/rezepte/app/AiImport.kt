@@ -4,23 +4,27 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Ein Rezept aus einer KI-Antwort, noch mit Namen statt Ids. Wird in der Vorschau geprüft. */
-data class Draft(val recipe: Recipe, val categories: List<String>, val methods: List<String>)
+data class Draft(val recipe: Recipe, val categories: List<String>, val methods: List<String>, val meals: List<String> = emptyList())
 
 /**
  * Brücke zu ChatGPT, Claude und Co.: Die App erzeugt eine Anweisung mit festem Format,
  * die Antwort der KI kommt per Einfügen oder Teilen zurück. Es läuft keine KI in der App
  * und es entstehen keine Kosten. Die Antwort darf Text drumherum haben und mehrere Rezepte enthalten.
  */
+data class Resolved(val recipe: Recipe, val newCategories: List<Label>, val newMethods: List<Label>, val newMeals: List<Label>)
+
 object AiImport {
     fun prompt(db: Db): String {
         val cats = db.live().categories.joinToString(", ") { it.name }
         val meths = db.live().methods.joinToString(", ") { it.name }
+        val meals = db.live().meals.joinToString(", ") { it.name }
         return """
 Wandle das Rezept oder die Rezepte, die ich dir gleich gebe (Text, Link oder Screenshot), in dieses JSON-Format um.
 Antworte nur mit einem JSON-Codeblock und ohne weiteren Text. Mehrere Rezepte kommen in die Liste "recipes".
 
 {"recipes":[{
   "title":"Name des Rezepts",
+  "meals":["..."],
   "categories":["..."],
   "methods":["..."],
   "minutes":0,
@@ -34,6 +38,7 @@ Antworte nur mit einem JSON-Codeblock und ohne weiteren Text. Mehrere Rezepte ko
 Regeln:
 - Alle Texte auf Deutsch, Mengen als Zahl (Brüche als Dezimalzahl, ohne Menge: null), Einheit kurz (g, ml, EL, TL, Stück, Prise).
 - minutes ist die Gesamtzeit in Minuten, tempC die wichtigste Temperatur in °C (0, wenn keine genannt ist). Nichts erfinden.
+- meals (Mahlzeit): wähle passende aus dieser Liste, bei Bedarf eine neue: $meals
 - categories: wähle passende aus dieser Liste, bei Bedarf eine neue: $cats
 - methods (Zubereitung): wähle passende aus dieser Liste, bei Bedarf eine neue: $meths
 - Jeder Schritt ein eigener Eintrag, ohne Nummerierung.
@@ -75,7 +80,8 @@ Regeln:
             minutes = o.optInt("minutes"), tempC = o.optInt("tempC"),
             portions = o.optInt("portions", 2).coerceAtLeast(1), note = o.optString("note").trim()
         )
-        return Draft(r, strings(o.optJSONArray("categories") ?: o.optJSONArray("kategorien")), strings(o.optJSONArray("methods") ?: o.optJSONArray("zubereitung")))
+        return Draft(r, strings(o.optJSONArray("categories") ?: o.optJSONArray("kategorien")), strings(o.optJSONArray("methods") ?: o.optJSONArray("zubereitung")),
+            strings(o.optJSONArray("meals") ?: o.optJSONArray("mahlzeiten")))
     }
 
     private fun strings(a: JSONArray?): List<String> =
@@ -115,8 +121,8 @@ Regeln:
     fun isDuplicate(db: Db, d: Draft) = db.recipes.any { !it.deleted && Search.norm(it.title.trim()) == Search.norm(d.recipe.title) }
 
     /** Ordnet Namen den vorhandenen Einträgen zu und legt fehlende neu an. Gibt das fertige Rezept und die neuen Einträge zurück. */
-    fun resolve(db: Db, d: Draft): Triple<Recipe, List<Label>, List<Label>> {
-        val newCats = mutableListOf<Label>(); val newMeths = mutableListOf<Label>()
+    fun resolve(db: Db, d: Draft): Resolved {
+        val newCats = mutableListOf<Label>(); val newMeths = mutableListOf<Label>(); val newMeals = mutableListOf<Label>()
         fun ids(names: List<String>, existing: List<Label>, fresh: MutableList<Label>, prefix: String): List<String> = names.map { n ->
             val key = Search.norm(n)
             (existing + fresh).firstOrNull { !it.deleted && Search.norm(it.name) == key }?.id
@@ -124,6 +130,7 @@ Regeln:
         }.distinct()
         val c = ids(d.categories, db.categories, newCats, "c_")
         val m = ids(d.methods, db.methods, newMeths, "m_")
-        return Triple(d.recipe.copy(categoryIds = c, methodIds = m), newCats, newMeths)
+        val t = ids(d.meals, db.meals, newMeals, "t_")
+        return Resolved(d.recipe.copy(categoryIds = c, methodIds = m, mealIds = t), newCats, newMeths, newMeals)
     }
 }

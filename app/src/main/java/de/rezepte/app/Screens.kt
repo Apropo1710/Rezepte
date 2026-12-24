@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -60,34 +61,45 @@ fun ShareHandler() {
 @Composable
 fun HomeScreen() {
     val db = AppState.db
-    var q by remember { mutableStateOf("") }
-    var cat by remember { mutableStateOf<String?>(null) }
-    var meth by remember { mutableStateOf<String?>(null) }
-    var favs by remember { mutableStateOf(false) }
+    var f by remember { mutableStateOf(Filters()) }
     var showImport by remember { mutableStateOf(false) }
-    val list = Search.filter(db, q, cat, meth, favs)
+    var showFilter by remember { mutableStateOf(false) }
+    val list = Search.filter(db, f)
+    val names = (db.categories + db.methods + db.meals).associate { it.id to it.name }
+    val active = (f.mealIds + f.categoryIds + f.methodIds).mapNotNull { id -> names[id]?.let { id to it } }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Rezepte", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                IconButton(onClick = { favs = !favs }) {
-                    Icon(if (favs) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favoriten", tint = Accent)
-                }
+                if (Sync.connected) Text("● Sync", color = Color(0xFF7BD88F), fontSize = 12.sp)
                 IconButton(onClick = { Nav.screen = Screen.Settings }) { Icon(Icons.Default.Settings, "Einstellungen", tint = Muted) }
             }
-            if (Sync.connected) Text("● Sync mit ioBroker aktiv", color = Color(0xFF7BD88F), fontSize = 12.sp)
-            OutlinedTextField(
-                value = q, onValueChange = { q = it }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                placeholder = { Text("Suchen: Titel, Zutat, Notiz …") }, leadingIcon = { Icon(Icons.Default.Search, null) },
-                trailingIcon = { if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Icons.Default.Close, "Leeren") } },
-                shape = RoundedCornerShape(16.dp)
-            )
-            ChipRow(db.live().categories.map { it.id to "${it.emoji} ${it.name}".trim() }, cat, { cat = it }, "Alle Kategorien")
-            ChipRow(db.live().methods.map { it.id to "${it.emoji} ${it.name}".trim() }, meth, { meth = it }, "Jede Zubereitung")
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = f.query, onValueChange = { f = f.copy(query = it) }, singleLine = true, modifier = Modifier.weight(1f),
+                    placeholder = { Text("Suchen: Titel, Zutat, Notiz …") }, leadingIcon = { Icon(Icons.Default.Search, null) },
+                    trailingIcon = { if (f.query.isNotEmpty()) IconButton(onClick = { f = f.copy(query = "") }) { Icon(Icons.Default.Close, "Leeren") } },
+                    shape = RoundedCornerShape(16.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                BadgedBox(badge = { if (f.count > 0) Badge(containerColor = Accent, contentColor = Color(0xFF1A0D00)) { Text("${f.count}") } }) {
+                    FilledTonalIconButton(onClick = { showFilter = true }, modifier = Modifier.size(52.dp)) { Icon(Icons.Default.FilterList, "Filter") }
+                }
+            }
+            if (f.count > 0) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+                    items(active) { (id, name) ->
+                        AssistChip(onClick = { f = f.copy(mealIds = f.mealIds - id, categoryIds = f.categoryIds - id, methodIds = f.methodIds - id) },
+                            label = { Text("$name  ✕", fontSize = 12.sp) })
+                    }
+                    if (f.onlyFavorites) item { AssistChip(onClick = { f = f.copy(onlyFavorites = false) }, label = { Text("♥ Favoriten  ✕", fontSize = 12.sp) }) }
+                    if (f.maxMinutes > 0) item { AssistChip(onClick = { f = f.copy(maxMinutes = 0) }, label = { Text("⏱ bis ${f.maxMinutes} Min.  ✕", fontSize = 12.sp) }) }
+                }
+            }
             if (list.isEmpty()) {
                 Text(
                     if (db.recipes.none { !it.deleted }) "Noch keine Rezepte. Tippe unten rechts auf +, um das erste hinzuzufügen."
-                    else "Nichts gefunden. Anderen Filter probieren.",
+                    else "Nichts gefunden. Filter lockern oder ein Rezept hinzufügen.",
                     color = Muted, modifier = Modifier.padding(top = 24.dp)
                 )
             }
@@ -99,8 +111,8 @@ fun HomeScreen() {
                             contentAlignment = Alignment.Center) { Text(emojiFor(db, r), fontSize = 42.sp) }
                         Column(Modifier.padding(10.dp)) {
                             Text((if (r.favorite) "♥ " else "") + r.title, fontWeight = FontWeight.SemiBold, maxLines = 2)
-                            val meta = (r.methodIds.mapNotNull { id -> db.methods.firstOrNull { it.id == id }?.name } + durText(r.minutes)).filter { it.isNotBlank() }
-                            Text(meta.joinToString(" · "), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 2)
+                            val meta = (r.mealIds.take(1) + r.methodIds.take(2)).mapNotNull { names[it] } + durText(r.minutes)
+                            Text(meta.filter { it.isNotBlank() }.joinToString(" · "), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 2)
                         }
                     }
                 }
@@ -112,6 +124,45 @@ fun HomeScreen() {
         ) { Icon(Icons.Default.Add, "Rezept hinzufügen") }
     }
     if (showImport) ImportDialog(initial = "", onClose = { showImport = false })
+    if (showFilter) FilterSheet(f, list.size, onChange = { f = it }, onClose = { showFilter = false })
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun FilterSheet(f: Filters, count: Int, onChange: (Filters) -> Unit, onClose: () -> Unit) {
+    val db = AppState.db.live()
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = Bg) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Filter", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = { onChange(Filters(query = f.query, sort = f.sort)) }) { Text("Zurücksetzen") }
+            }
+            @Composable
+            fun group(title: String, labels: List<Label>, sel: Set<String>, set: (Set<String>) -> Unit) {
+                if (labels.isEmpty()) return
+                SectionHead(title)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    labels.forEach { l ->
+                        FilterChip(l.id in sel, { set(if (l.id in sel) sel - l.id else sel + l.id) }, { Text("${l.emoji} ${l.name}".trim()) })
+                    }
+                }
+            }
+            group("Mahlzeit", db.meals, f.mealIds) { onChange(f.copy(mealIds = it)) }
+            group("Kategorie", db.categories, f.categoryIds) { onChange(f.copy(categoryIds = it)) }
+            group("Zubereitung", db.methods, f.methodIds) { onChange(f.copy(methodIds = it)) }
+            SectionHead("Weiteres")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(f.onlyFavorites, { onChange(f.copy(onlyFavorites = !f.onlyFavorites)) }, { Text("♥ Nur Favoriten") })
+                FilterChip(f.maxMinutes == 30, { onChange(f.copy(maxMinutes = if (f.maxMinutes == 30) 0 else 30)) }, { Text("⏱ Bis 30 Minuten") })
+            }
+            SectionHead("Sortieren")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SortBy.values().forEach { o -> FilterChip(f.sort == o, { onChange(f.copy(sort = o)) }, { Text(o.label) }) }
+            }
+            BigButton("$count Rezepte anzeigen") { onClose() }
+            BigButton("Mahlzeiten und Kategorien bearbeiten", secondary = true) { onClose(); Nav.screen = Screen.Labels }
+        }
+    }
 }
 
 @Composable
@@ -176,7 +227,7 @@ fun PreviewDialog(drafts: List<Draft>, onBack: () -> Unit, onDone: () -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text(d.recipe.title, fontWeight = FontWeight.SemiBold)
                             Text(
-                                listOf("${d.recipe.ingredients.size} Zutaten", "${d.recipe.steps.size} Schritte") .plus(d.categories + d.methods).joinToString(" · "),
+                                listOf("${d.recipe.ingredients.size} Zutaten", "${d.recipe.steps.size} Schritte") .plus(d.meals + d.categories + d.methods).joinToString(" · "),
                                 color = Muted, fontSize = 12.sp
                             )
                             if (dup[i]) Text("Gibt es schon", color = Accent, fontSize = 12.sp)
@@ -216,6 +267,7 @@ fun DetailScreen(id: String) {
         }
         Text(r.title, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
         FlowRowTags(
+            r.mealIds.mapNotNull { m -> db.meals.firstOrNull { it.id == m }?.name }.map { it to true } +
             r.categoryIds.mapNotNull { c -> db.categories.firstOrNull { it.id == c }?.name }.map { it to false } +
                 r.methodIds.mapNotNull { m -> db.methods.firstOrNull { it.id == m }?.name }.map { it to true } +
                 listOfNotNull(durText(r.minutes).ifBlank { null }?.let { "⏱ $it" to false }, if (r.tempC > 0) "${r.tempC} °C" to false else null)
@@ -296,6 +348,8 @@ fun EditScreen(draft: Recipe) {
     val db = AppState.db.live()
     var title by remember { mutableStateOf(draft.title) }
     var cats by remember { mutableStateOf(draft.categoryIds.toSet()) }
+    var mealSel by remember { mutableStateOf(draft.mealIds.toSet()) }
+    var newMeal by remember { mutableStateOf("") }
     var meths by remember { mutableStateOf(draft.methodIds.toSet()) }
     var ings by remember { mutableStateOf(draft.ingredients.joinToString("\n") { ingToText(it) }) }
     var steps by remember { mutableStateOf(draft.steps.joinToString("\n")) }
@@ -313,6 +367,17 @@ fun EditScreen(draft: Recipe) {
         }
         Title(if (AppState.db.recipes.any { it.id == draft.id }) "Rezept bearbeiten" else "Neues Rezept")
         OutlinedTextField(title, { title = it }, label = { Text("Titel") }, modifier = Modifier.fillMaxWidth())
+        SectionHead("Mahlzeit (mehrere möglich)")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            db.meals.forEach { m -> FilterChip(m.id in mealSel, { mealSel = if (m.id in mealSel) mealSel - m.id else mealSel + m.id }, { Text("${m.emoji} ${m.name}".trim()) }) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(newMeal, { newMeal = it }, singleLine = true, label = { Text("Neue Mahlzeit") }, modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                val n = newMeal.trim()
+                if (n.isNotEmpty()) { val l = Label("t_" + java.util.UUID.randomUUID(), n); AppState.saveLabel(LabelKind.MEAL, l); mealSel = mealSel + l.id; newMeal = "" }
+            }) { Text("Hinzufügen") }
+        }
         SectionHead("Kategorien")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             db.categories.forEach { c -> FilterChip(c.id in cats, { cats = if (c.id in cats) cats - c.id else cats + c.id }, { Text("${c.emoji} ${c.name}".trim()) }) }
@@ -321,7 +386,7 @@ fun EditScreen(draft: Recipe) {
             OutlinedTextField(newCat, { newCat = it }, singleLine = true, label = { Text("Neue Kategorie") }, modifier = Modifier.weight(1f))
             TextButton(onClick = {
                 val n = newCat.trim()
-                if (n.isNotEmpty()) { val l = Label("c_" + java.util.UUID.randomUUID(), n); AppState.saveLabel(true, l); cats = cats + l.id; newCat = "" }
+                if (n.isNotEmpty()) { val l = Label("c_" + java.util.UUID.randomUUID(), n); AppState.saveLabel(LabelKind.CATEGORY, l); cats = cats + l.id; newCat = "" }
             }) { Text("Hinzufügen") }
         }
         SectionHead("Zubereitung (mehrere möglich)")
@@ -332,7 +397,7 @@ fun EditScreen(draft: Recipe) {
             OutlinedTextField(newMeth, { newMeth = it }, singleLine = true, label = { Text("Neue Zubereitungsart") }, modifier = Modifier.weight(1f))
             TextButton(onClick = {
                 val n = newMeth.trim()
-                if (n.isNotEmpty()) { val l = Label("m_" + java.util.UUID.randomUUID(), n); AppState.saveLabel(false, l); meths = meths + l.id; newMeth = "" }
+                if (n.isNotEmpty()) { val l = Label("m_" + java.util.UUID.randomUUID(), n); AppState.saveLabel(LabelKind.METHOD, l); meths = meths + l.id; newMeth = "" }
             }) { Text("Hinzufügen") }
         }
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -347,7 +412,7 @@ fun EditScreen(draft: Recipe) {
         BigButton("Speichern") {
             if (title.isBlank()) return@BigButton
             val r = draft.copy(
-                title = title.trim(), categoryIds = cats.toList(), methodIds = meths.toList(),
+                title = title.trim(), categoryIds = cats.toList(), methodIds = meths.toList(), mealIds = mealSel.toList(),
                 ingredients = ings.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { SchemaOrg.parseIngredient(it) },
                 steps = steps.lines().map { it.trim() }.filter { it.isNotEmpty() },
                 minutes = minutes.toIntOrNull() ?: 0, tempC = temp.toIntOrNull() ?: 0, portions = (portions.toIntOrNull() ?: 2).coerceAtLeast(1), note = note.trim()
@@ -378,37 +443,42 @@ fun SettingsScreen() {
         Text("Status: ${Sync.status}", color = Muted, modifier = Modifier.padding(top = 8.dp))
         Text("Der Abgleich läuft im Heimnetz. Alle Rezepte liegen zusätzlich auf jedem Handy und sind auch ohne Netz da.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         SectionHead("Verwalten")
-        RowCard(onClick = { Nav.screen = Screen.Labels }) { Text("Kategorien und Zubereitungsarten"); Text("›") }
+        RowCard(onClick = { Nav.screen = Screen.Labels }) { Text("Mahlzeiten, Kategorien, Zubereitung"); Text("›") }
     }
 }
 
 @Composable
 fun LabelsScreen() {
     val db = AppState.db.live()
-    var editing by remember { mutableStateOf<Pair<Boolean, Label>?>(null) }
+    var editing by remember { mutableStateOf<Pair<LabelKind, Label>?>(null) }
+    fun groupItems(scope: androidx.compose.foundation.lazy.LazyListScope, title: String, kind: LabelKind, list: List<Label>, prefix: String) {
+        scope.item { SectionHead(title) }
+        scope.items(list) { l -> RowCard(onClick = { editing = kind to l }) { Text("${l.emoji} ${l.name}".trim()); Text("Bearbeiten", color = Muted, fontSize = 12.sp) } }
+        scope.item { TextButton(onClick = { editing = kind to Label(prefix + java.util.UUID.randomUUID(), "") }) { Text("+ Neu hinzufügen", color = Accent) } }
+    }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
         item {
             TextButton(onClick = { Nav.screen = Screen.Settings }) { Text("‹ Zurück", color = Accent) }
-            Title("Kategorien und Zubereitung")
-            SectionHead("Kategorien")
+            Title("Mahlzeiten, Kategorien, Zubereitung")
         }
-        items(db.categories) { l -> RowCard(onClick = { editing = true to l }) { Text("${l.emoji} ${l.name}".trim()); Text("Bearbeiten", color = Muted, fontSize = 12.sp) } }
-        item { SectionHead("Zubereitung") }
-        items(db.methods) { l -> RowCard(onClick = { editing = false to l }) { Text("${l.emoji} ${l.name}".trim()); Text("Bearbeiten", color = Muted, fontSize = 12.sp) } }
+        groupItems(this, "Mahlzeit", LabelKind.MEAL, db.meals, "t_")
+        groupItems(this, "Kategorien", LabelKind.CATEGORY, db.categories, "c_")
+        groupItems(this, "Zubereitung", LabelKind.METHOD, db.methods, "m_")
     }
-    editing?.let { (isCat, l) ->
+    editing?.let { (kind, l) ->
         var name by remember(l.id) { mutableStateOf(l.name) }
         var emoji by remember(l.id) { mutableStateOf(l.emoji) }
+        val isNew = db.meals.none { it.id == l.id } && db.categories.none { it.id == l.id } && db.methods.none { it.id == l.id }
         AlertDialog(
             onDismissRequest = { editing = null },
-            title = { Text("Bearbeiten") },
+            title = { Text(if (isNew) "Neu hinzufügen" else "Bearbeiten") },
             text = { Column {
                 OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") })
                 OutlinedTextField(emoji, { emoji = it.take(4) }, singleLine = true, label = { Text("Symbol (Emoji)") }, modifier = Modifier.padding(top = 8.dp))
             } },
-            confirmButton = { TextButton(onClick = { if (name.isNotBlank()) AppState.saveLabel(isCat, l.copy(name = name.trim(), emoji = emoji.trim())); editing = null }) { Text("Speichern") } },
+            confirmButton = { TextButton(onClick = { if (name.isNotBlank()) AppState.saveLabel(kind, l.copy(name = name.trim(), emoji = emoji.trim())); editing = null }) { Text("Speichern") } },
             dismissButton = { Row {
-                TextButton(onClick = { AppState.deleteLabel(isCat, l); editing = null }) { Text("Löschen") }
+                if (!isNew) TextButton(onClick = { AppState.deleteLabel(kind, l); editing = null }) { Text("Löschen") }
                 TextButton(onClick = { editing = null }) { Text("Abbrechen") }
             } }
         )

@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /** Zentraler Zustand. Jede Änderung wird gespeichert und, wenn Sync an ist, zu ioBroker geschickt. */
+enum class LabelKind { CATEGORY, METHOD, MEAL }
+
 object AppState {
     var db by mutableStateOf(Db())
         private set
@@ -43,28 +45,27 @@ object AppState {
 
     fun toggleFavorite(r: Recipe) = saveRecipe(r.copy(favorite = !r.favorite))
 
-    fun saveLabel(isCategory: Boolean, l: Label) {
-        val stamped = l.copy(updatedAt = now(), deleted = false)
-        commit(if (isCategory) db.copy(categories = Merge.items(db.categories, listOf(stamped)))
-        else db.copy(methods = Merge.items(db.methods, listOf(stamped))))
+    private fun withLabel(kind: LabelKind, l: Label): Db = when (kind) {
+        LabelKind.CATEGORY -> db.copy(categories = Merge.items(db.categories, listOf(l)))
+        LabelKind.METHOD -> db.copy(methods = Merge.items(db.methods, listOf(l)))
+        LabelKind.MEAL -> db.copy(meals = Merge.items(db.meals, listOf(l)))
     }
 
-    fun deleteLabel(isCategory: Boolean, l: Label) {
-        val gone = l.copy(deleted = true, updatedAt = now())
-        commit(if (isCategory) db.copy(categories = Merge.items(db.categories, listOf(gone)))
-        else db.copy(methods = Merge.items(db.methods, listOf(gone))))
-    }
+    fun saveLabel(kind: LabelKind, l: Label) = commit(withLabel(kind, l.copy(updatedAt = now(), deleted = false)))
+
+    fun deleteLabel(kind: LabelKind, l: Label) = commit(withLabel(kind, l.copy(deleted = true, updatedAt = now())))
 
     /** Übernimmt geprüfte Rezepte aus einer KI-Antwort in einem Schritt. */
     fun importDrafts(drafts: List<Draft>) {
         var cur = db
         val t = now()
         for (d in drafts) {
-            val (r, cats, meths) = AiImport.resolve(cur, d)
+            val x = AiImport.resolve(cur, d)
             cur = cur.copy(
-                categories = Merge.items(cur.categories, cats.map { it.copy(updatedAt = t) }),
-                methods = Merge.items(cur.methods, meths.map { it.copy(updatedAt = t) }),
-                recipes = Merge.items(cur.recipes, listOf(r.copy(updatedAt = t)))
+                categories = Merge.items(cur.categories, x.newCategories.map { it.copy(updatedAt = t) }),
+                methods = Merge.items(cur.methods, x.newMethods.map { it.copy(updatedAt = t) }),
+                meals = Merge.items(cur.meals, x.newMeals.map { it.copy(updatedAt = t) }),
+                recipes = Merge.items(cur.recipes, listOf(x.recipe.copy(updatedAt = t)))
             )
         }
         commit(cur)

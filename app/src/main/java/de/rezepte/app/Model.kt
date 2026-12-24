@@ -29,6 +29,7 @@ data class Recipe(
     val title: String = "",
     val categoryIds: List<String> = emptyList(),
     val methodIds: List<String> = emptyList(),
+    val mealIds: List<String> = emptyList(),
     val ingredients: List<Ingredient> = emptyList(),
     val steps: List<String> = emptyList(),
     val minutes: Int = 0,
@@ -44,12 +45,14 @@ data class Recipe(
 data class Db(
     val recipes: List<Recipe> = emptyList(),
     val categories: List<Label> = emptyList(),
-    val methods: List<Label> = emptyList()
+    val methods: List<Label> = emptyList(),
+    val meals: List<Label> = emptyList()
 ) {
     fun live() = copy(
         recipes = recipes.filter { !it.deleted },
         categories = categories.filter { !it.deleted },
-        methods = methods.filter { !it.deleted }
+        methods = methods.filter { !it.deleted },
+        meals = meals.filter { !it.deleted }
     )
 }
 
@@ -61,11 +64,13 @@ object DbJson {
         .put("recipes", JSONArray(db.recipes.map { recipe(it) }))
         .put("categories", JSONArray(db.categories.map { label(it) }))
         .put("methods", JSONArray(db.methods.map { label(it) }))
+        .put("meals", JSONArray(db.meals.map { label(it) }))
 
     fun fromJson(o: JSONObject): Db = Db(
         recipes = o.optJSONArray("recipes").objs().map { recipe(it) },
         categories = o.optJSONArray("categories").objs().map { label(it) },
-        methods = o.optJSONArray("methods").objs().map { label(it) }
+        methods = o.optJSONArray("methods").objs().map { label(it) },
+        meals = o.optJSONArray("meals").objs().map { label(it) }
     )
 
     private fun JSONArray?.objs(): List<JSONObject> =
@@ -84,7 +89,7 @@ object DbJson {
 
     private fun recipe(r: Recipe) = JSONObject()
         .put("id", r.id).put("title", r.title)
-        .put("categoryIds", JSONArray(r.categoryIds)).put("methodIds", JSONArray(r.methodIds))
+        .put("categoryIds", JSONArray(r.categoryIds)).put("methodIds", JSONArray(r.methodIds)).put("mealIds", JSONArray(r.mealIds))
         .put("ingredients", JSONArray(r.ingredients.map {
             JSONObject().put("amount", it.amount ?: JSONObject.NULL).put("unit", it.unit).put("name", it.name)
         }))
@@ -98,6 +103,7 @@ object DbJson {
         title = o.optString("title"),
         categoryIds = o.optJSONArray("categoryIds").strings(),
         methodIds = o.optJSONArray("methodIds").strings(),
+        mealIds = o.optJSONArray("mealIds").strings(),
         ingredients = o.optJSONArray("ingredients").objs().map {
             Ingredient(if (it.isNull("amount")) null else it.optDouble("amount"), it.optString("unit"), it.optString("name"))
         },
@@ -114,8 +120,13 @@ object Defaults {
     fun db() = Db(
         categories = listOf(
             l("c_fleisch", "Fleisch", "🥩"), l("c_fisch", "Fisch", "🐟"), l("c_pasta", "Pasta", "🍝"),
-            l("c_beilage", "Beilage", "🥔"), l("c_veggie", "Vegetarisch", "🥗"), l("c_schnell", "Schnell", "⚡"),
-            l("c_dessert", "Dessert", "🍰"), l("c_brot", "Brot und Gebäck", "🥖")
+            l("c_veggie", "Vegetarisch", "🥗"), l("c_suppe", "Suppe", "🥣"), l("c_salat", "Salat", "🥬"),
+            l("c_brot", "Brot und Gebäck", "🥖")
+        ),
+        meals = listOf(
+            l("t_fruehstueck", "Frühstück", "🌅"), l("t_haupt", "Hauptmahlzeit", "🍽️"), l("t_vor", "Vorspeise", "🥗"),
+            l("t_beilage", "Beilage", "🥔"), l("t_nachtisch", "Nachtisch", "🍰"), l("t_snack", "Snack", "🥨"),
+            l("t_getraenk", "Getränk", "🥤")
         ),
         methods = listOf(
             l("m_grill", "Grill", "🔥"), l("m_ofen", "Backofen", "♨️"), l("m_herd", "Herd", "🍳"),

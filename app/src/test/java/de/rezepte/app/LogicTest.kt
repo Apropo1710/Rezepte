@@ -32,12 +32,18 @@ class LogicTest {
 
     @Test fun suche() {
         val db = Defaults.db().copy(recipes = listOf(
-            Recipe(id = "x", title = "Brot", methodIds = listOf("m_grill"), ingredients = listOf(Ingredient(1.0, "kg", "Mehl"))),
-            Recipe(id = "y", title = "Hähnchen", methodIds = listOf("m_airfryer"))))
-        assertEquals(1, Search.filter(db, "hahnchen").size)
-        assertEquals("x", Search.filter(db, "mehl").single().id)
-        assertEquals("y", Search.filter(db, "airfryer").single().id)
-        assertEquals("x", Search.filter(db, methodId = "m_grill").single().id)
+            Recipe(id = "x", title = "Brot", methodIds = listOf("m_grill"), mealIds = listOf("t_snack"), minutes = 20, ingredients = listOf(Ingredient(1.0, "kg", "Mehl"))),
+            Recipe(id = "y", title = "Hähnchen", methodIds = listOf("m_airfryer"), mealIds = listOf("t_haupt"), minutes = 60, favorite = true)))
+        assertEquals(1, Search.filter(db, Filters(query = "hahnchen")).size)
+        assertEquals("x", Search.filter(db, Filters(query = "mehl")).single().id)
+        assertEquals("y", Search.filter(db, Filters(query = "airfryer")).single().id)
+        assertEquals("x", Search.filter(db, Filters(methodIds = setOf("m_grill"))).single().id)
+        assertEquals(2, Search.filter(db, Filters(mealIds = setOf("t_snack", "t_haupt"))).size)
+        assertEquals(0, Search.filter(db, Filters(mealIds = setOf("t_snack"), methodIds = setOf("m_airfryer"))).size)
+        assertEquals("x", Search.filter(db, Filters(maxMinutes = 30)).single().id)
+        assertEquals("y", Search.filter(db, Filters(onlyFavorites = true)).single().id)
+        assertEquals(listOf("x", "y"), Search.filter(db, Filters(sort = SortBy.SHORTEST)).map { it.id })
+        assertEquals(3, Filters(mealIds = setOf("a", "b"), onlyFavorites = true, query = "zz").count)
     }
 
     @Test fun zutaten() {
@@ -74,7 +80,7 @@ class LogicTest {
         val antwort = """Klar, hier sind deine Rezepte:
 ```json
 {"recipes":[
- {"title":"Lachs vom Grill","categories":["Fisch"],"methods":["grill","Räuchern"],"minutes":30,"tempC":180,"portions":2,
+ {"title":"Lachs vom Grill","meals":["Hauptmahlzeit"],"categories":["Fisch"],"methods":["grill","Räuchern"],"minutes":30,"tempC":180,"portions":2,
   "ingredients":[{"amount":2,"unit":"Filets","name":"Lachs"},{"amount":null,"unit":"","name":"Salz"},"1 EL Öl"],"steps":["Grill heizen.","Lachs grillen."],"note":"mit {Zitrone}"},
  {"title":"Salat","ingredients":[],"steps":[]}
 ]}
@@ -88,9 +94,10 @@ Guten Appetit!"""
         assertEquals("mit {Zitrone}", d[0].recipe.note)
         val db = Defaults.db().copy(recipes = listOf(Recipe(id = "q", title = "salat")))
         assertTrue(AiImport.isDuplicate(db, d[1])); assertTrue(!AiImport.isDuplicate(db, d[0]))
-        val (r, nc, nm) = AiImport.resolve(db, d[0])
-        assertEquals(listOf("c_fisch"), r.categoryIds)
-        assertEquals("m_grill", r.methodIds[0]); assertEquals(1, nm.size); assertEquals("Räuchern", nm[0].name); assertEquals(0, nc.size)
+        val x = AiImport.resolve(db, d[0])
+        assertEquals(listOf("c_fisch"), x.recipe.categoryIds)
+        assertEquals("m_grill", x.recipe.methodIds[0]); assertEquals(1, x.newMethods.size); assertEquals("Räuchern", x.newMethods[0].name); assertEquals(0, x.newCategories.size)
+        assertEquals(listOf("t_haupt"), x.recipe.mealIds)
     }
 
     @Test fun kiAntwortOhneJson() {

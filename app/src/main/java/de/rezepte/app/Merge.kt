@@ -18,12 +18,13 @@ object Merge {
     private fun <T : Syncable> wins(x: T, cur: T) =
         x.updatedAt > cur.updatedAt || (x.updatedAt == cur.updatedAt && x.deleted && !cur.deleted)
 
-    fun db(a: Db, b: Db) = Db(items(a.recipes, b.recipes), items(a.categories, b.categories), items(a.methods, b.methods))
+    fun db(a: Db, b: Db) = Db(items(a.recipes, b.recipes), items(a.categories, b.categories), items(a.methods, b.methods), items(a.meals, b.meals))
 
     /** Entfernt alte Löschmarkierungen, damit der Datenpunkt klein bleibt (nach 90 Tagen). */
     fun prune(db: Db, now: Long, keepMs: Long = 90L * 24 * 3600 * 1000) = Db(
         db.recipes.filter { !it.deleted || now - it.updatedAt < keepMs },
         db.categories.filter { !it.deleted || now - it.updatedAt < keepMs },
-        db.methods.filter { !it.deleted || now - it.updatedAt < keepMs }
+        db.methods.filter { !it.deleted || now - it.updatedAt < keepMs },
+        db.meals.filter { !it.deleted || now - it.updatedAt < keepMs }
     )
 }

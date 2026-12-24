@@ -32,7 +32,7 @@ sealed class Screen {
 val RecipeColors = listOf(0xFF4A2418, 0xFF4A3418, 0xFF3B3A18, 0xFF3D2A18, 0xFF183A4A, 0xFF4A1F2A).map { Color(it) }
 fun colorFor(r: Recipe) = RecipeColors[(r.id.hashCode().and(0x7fffffff)) % RecipeColors.size]
 fun emojiFor(db: Db, r: Recipe): String =
-    (r.methodIds + r.categoryIds).firstNotNullOfOrNull { id -> (db.methods + db.categories).firstOrNull { it.id == id }?.emoji?.ifBlank { null } } ?: "🍽️"
+    (r.mealIds + r.methodIds + r.categoryIds).firstNotNullOfOrNull { id -> (db.meals + db.methods + db.categories).firstOrNull { it.id == id }?.emoji?.ifBlank { null } } ?: "🍽️"
 
 fun durText(m: Int) = when {
     m <= 0 -> ""
