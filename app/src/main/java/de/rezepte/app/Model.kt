@@ -1,0 +1,126 @@
+package de.rezepte.app
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/** Etwas, das einen Zeitstempel und eine Löschmarkierung trägt, damit der Abgleich pro Eintrag funktioniert. */
+interface Syncable {
+    val id: String
+    val updatedAt: Long
+    val deleted: Boolean
+}
+
+/** Kategorie oder Zubereitungsart. Beides ist frei erweiterbar. */
+data class Label(
+    override val id: String,
+    val name: String,
+    val emoji: String = "",
+    override val updatedAt: Long = 0,
+    override val deleted: Boolean = false
+) : Syncable
+
+data class Ingredient(val amount: Double?, val unit: String, val name: String) {
+    fun scaled(factor: Double) = if (amount == null) this else copy(amount = amount * factor)
+}
+
+data class Recipe(
+    override val id: String = UUID.randomUUID().toString(),
+    val title: String = "",
+    val categoryIds: List<String> = emptyList(),
+    val methodIds: List<String> = emptyList(),
+    val ingredients: List<Ingredient> = emptyList(),
+    val steps: List<String> = emptyList(),
+    val minutes: Int = 0,
+    val tempC: Int = 0,
+    val portions: Int = 2,
+    val favorite: Boolean = false,
+    val note: String = "",
+    val source: String = "",
+    override val updatedAt: Long = 0,
+    override val deleted: Boolean = false
+) : Syncable
+
+data class Db(
+    val recipes: List<Recipe> = emptyList(),
+    val categories: List<Label> = emptyList(),
+    val methods: List<Label> = emptyList()
+) {
+    fun live() = copy(
+        recipes = recipes.filter { !it.deleted },
+        categories = categories.filter { !it.deleted },
+        methods = methods.filter { !it.deleted }
+    )
+}
+
+object DbJson {
+    const val VERSION = 1
+
+    fun toJson(db: Db): JSONObject = JSONObject()
+        .put("v", VERSION)
+        .put("recipes", JSONArray(db.recipes.map { recipe(it) }))
+        .put("categories", JSONArray(db.categories.map { label(it) }))
+        .put("methods", JSONArray(db.methods.map { label(it) }))
+
+    fun fromJson(o: JSONObject): Db = Db(
+        recipes = o.optJSONArray("recipes").objs().map { recipe(it) },
+        categories = o.optJSONArray("categories").objs().map { label(it) },
+        methods = o.optJSONArray("methods").objs().map { label(it) }
+    )
+
+    private fun JSONArray?.objs(): List<JSONObject> =
+        if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
+
+    private fun JSONArray?.strings(): List<String> =
+        if (this == null) emptyList() else (0 until length()).map { optString(it) }
+
+    private fun label(l: Label) = JSONObject().put("id", l.id).put("name", l.name).put("emoji", l.emoji)
+        .put("updatedAt", l.updatedAt).put("deleted", l.deleted)
+
+    private fun label(o: JSONObject) = Label(
+        o.getString("id"), o.optString("name"), o.optString("emoji"),
+        o.optLong("updatedAt"), o.optBoolean("deleted")
+    )
+
+    private fun recipe(r: Recipe) = JSONObject()
+        .put("id", r.id).put("title", r.title)
+        .put("categoryIds", JSONArray(r.categoryIds)).put("methodIds", JSONArray(r.methodIds))
+        .put("ingredients", JSONArray(r.ingredients.map {
+            JSONObject().put("amount", it.amount ?: JSONObject.NULL).put("unit", it.unit).put("name", it.name)
+        }))
+        .put("steps", JSONArray(r.steps))
+        .put("minutes", r.minutes).put("tempC", r.tempC).put("portions", r.portions)
+        .put("favorite", r.favorite).put("note", r.note).put("source", r.source)
+        .put("updatedAt", r.updatedAt).put("deleted", r.deleted)
+
+    private fun recipe(o: JSONObject) = Recipe(
+        id = o.getString("id"),
+        title = o.optString("title"),
+        categoryIds = o.optJSONArray("categoryIds").strings(),
+        methodIds = o.optJSONArray("methodIds").strings(),
+        ingredients = o.optJSONArray("ingredients").objs().map {
+            Ingredient(if (it.isNull("amount")) null else it.optDouble("amount"), it.optString("unit"), it.optString("name"))
+        },
+        steps = o.optJSONArray("steps").strings(),
+        minutes = o.optInt("minutes"), tempC = o.optInt("tempC"), portions = o.optInt("portions", 2),
+        favorite = o.optBoolean("favorite"), note = o.optString("note"), source = o.optString("source"),
+        updatedAt = o.optLong("updatedAt"), deleted = o.optBoolean("deleted")
+    )
+}
+
+object Defaults {
+    private fun l(id: String, name: String, emoji: String) = Label(id, name, emoji, 1)
+
+    fun db() = Db(
+        categories = listOf(
+            l("c_fleisch", "Fleisch", "🥩"), l("c_fisch", "Fisch", "🐟"), l("c_pasta", "Pasta", "🍝"),
+            l("c_beilage", "Beilage", "🥔"), l("c_veggie", "Vegetarisch", "🥗"), l("c_schnell", "Schnell", "⚡"),
+            l("c_dessert", "Dessert", "🍰"), l("c_brot", "Brot und Gebäck", "🥖")
+        ),
+        methods = listOf(
+            l("m_grill", "Grill", "🔥"), l("m_ofen", "Backofen", "♨️"), l("m_herd", "Herd", "🍳"),
+            l("m_airfryer", "Airfryer", "🌀"), l("m_slow", "Slow Cooker", "🍲"),
+            l("m_mikro", "Mikrowelle", "📡"), l("m_sousvide", "Sous-vide", "💧"), l("m_kalt", "Ohne Kochen", "🧊")
+        )
+    )
+}

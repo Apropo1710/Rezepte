@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rezepte – Entwurf</title>
+<meta name="claude:search" content="Klickbarer Entwurf einer Rezept-App für das Smartphone auf Deutsch. Man sucht Rezepte, filtert nach Kategorie und Zubereitung (Grill, Backofen, Herd, Airfryer), sieht ein Rezept mit Portionsrechner, bearbeitet es und importiert neue Rezepte. Dunkles, modernes Design mit Karten.">
+<style>
+:root{--bg:#14110f;--card:#211c18;--card2:#2b2520;--tx:#f4ece4;--mu:#a89c90;--ac:#ff8a3d;--ac2:#3a2312;--ok:#7bd88f}
+*{box-sizing:border-box;margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+body{background:#0b0908;display:flex;justify-content:center;min-height:100vh;padding:12px;color:var(--tx)}
+#phone{width:390px;max-width:100%;height:800px;max-height:calc(100vh - 24px);background:var(--bg);border-radius:32px;border:1px solid #333;position:relative;overflow:hidden;display:flex;flex-direction:column}
+.screen{flex:1;overflow-y:auto;padding:18px 16px 90px;display:none}
+.screen.on{display:block}
+h1{font-size:26px;margin-bottom:12px}
+h2{font-size:15px;color:var(--mu);margin:18px 0 8px;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.search{display:flex;gap:8px;align-items:center;background:var(--card);border-radius:16px;padding:12px 14px;margin-bottom:12px}
+.search input{flex:1;background:none;border:0;color:var(--tx);font-size:16px;outline:0}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px;margin-bottom:4px}
+.chip{flex:none;padding:8px 14px;border-radius:20px;background:var(--card);color:var(--tx);border:1px solid transparent;font-size:14px;cursor:pointer}
+.chip.on{background:var(--ac2);border-color:var(--ac);color:var(--ac)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
+.rc{background:var(--card);border-radius:18px;overflow:hidden;cursor:pointer}
+.rc .img{height:100px;display:flex;align-items:center;justify-content:center;font-size:44px}
+.rc .b{padding:10px 12px 12px}
+.rc .t{font-weight:600;font-size:15px;line-height:1.25}
+.rc .m{color:var(--mu);font-size:12px;margin-top:4px}
+.fav{float:right;color:var(--ac)}
+nav{position:absolute;bottom:0;left:0;right:0;height:72px;background:#1b1713;border-top:1px solid #2f2822;display:flex;justify-content:space-around;align-items:center}
+nav button{background:none;border:0;color:var(--mu);font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
+nav button span{font-size:22px}
+nav button.on{color:var(--ac)}
+.fab{position:absolute;right:18px;bottom:88px;width:56px;height:56px;border-radius:18px;background:var(--ac);color:#1a0d00;font-size:30px;border:0;cursor:pointer;box-shadow:0 6px 20px #0008}
+.back{background:none;border:0;color:var(--ac);font-size:15px;margin-bottom:10px;cursor:pointer}
+.hero{height:170px;border-radius:22px;display:flex;align-items:center;justify-content:center;font-size:80px;margin-bottom:14px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.tag{font-size:12px;padding:5px 10px;border-radius:12px;background:var(--card2);color:var(--mu)}
+.tag.m{background:var(--ac2);color:var(--ac)}
+.row{display:flex;justify-content:space-between;align-items:center;background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:8px}
+.stepper{display:flex;align-items:center;gap:12px}
+.stepper button{width:32px;height:32px;border-radius:10px;border:0;background:var(--card2);color:var(--tx);font-size:18px;cursor:pointer}
+.ing{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid #2a231e}
+.ing b{min-width:80px;color:var(--ac)}
+.step{display:flex;gap:12px;margin-bottom:12px;line-height:1.45}
+.step i{flex:none;width:26px;height:26px;border-radius:50%;background:var(--ac2);color:var(--ac);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:13px;font-weight:700}
+.btn{width:100%;padding:14px;border-radius:16px;border:0;background:var(--ac);color:#1a0d00;font-weight:700;font-size:16px;cursor:pointer;margin-top:10px}
+.btn.s{background:var(--card2);color:var(--tx)}
+label{display:block;font-size:13px;color:var(--mu);margin:12px 0 5px}
+.in{width:100%;background:var(--card);border:1px solid #332b25;border-radius:12px;color:var(--tx);padding:12px;font-size:15px}
+textarea.in{min-height:90px;resize:vertical}
+.opt{display:flex;gap:12px;align-items:center;background:var(--card);border-radius:16px;padding:14px;margin-bottom:10px;cursor:pointer}
+.opt span{font-size:28px}.opt small{display:block;color:var(--mu);margin-top:2px}
+#sheet{position:absolute;inset:0;background:#000a;display:none;align-items:flex-end}
+#sheet.on{display:flex}
+#sheet>div{background:var(--bg);width:100%;border-radius:26px 26px 0 0;padding:18px 16px 24px}
+#kochen{position:absolute;inset:0;background:#000;z-index:5;display:none;padding:24px;overflow:auto}
+#kochen.on{display:block}
+#kochen .step{font-size:22px}
+.toast{position:absolute;left:50%;bottom:92px;transform:translateX(-50%);background:var(--ok);color:#0a2010;padding:10px 16px;border-radius:14px;font-weight:600;display:none;white-space:nowrap}
+.sync{font-size:12px;color:var(--ok);margin-bottom:8px}
+</style>
+</head>
+<body>
+<div id="phone">
+  <div id="home" class="screen on">
+    <h1>Rezepte</h1>
+    <div class="sync">● Sync mit ioBroker aktiv · vor 2 Min.</div>
+    <div class="search">🔍<input id="q" placeholder="Suchen: Titel, Zutat, Notiz …" autocomplete="off"></div>
+    <div class="chips" id="catChips"></div>
+    <div class="chips" id="methChips"></div>
+    <div class="grid" id="list"></div>
+  </div>
+
+  <div id="detail" class="screen"></div>
+
+  <div id="edit" class="screen">
+    <button class="back" data-go="home">‹ Abbrechen</button>
+    <h1>Rezept bearbeiten</h1>
+    <label>Titel</label><input class="in" id="eTitle" value="Entrecôte vom Grill">
+    <label>Kategorien</label>
+    <div class="chips" style="flex-wrap:wrap"><span class="chip on">Fleisch</span><span class="chip">Vorspeise</span><span class="chip">Schnell</span><span class="chip">+ Neue Kategorie</span></div>
+    <label>Zubereitung (mehrere möglich)</label>
+    <div class="chips" style="flex-wrap:wrap"><span class="chip on">🔥 Grill</span><span class="chip">♨️ Backofen</span><span class="chip">🍳 Herd</span><span class="chip">🌀 Airfryer</span><span class="chip">🍲 Slow Cooker</span><span class="chip">+ Neu</span></div>
+    <label>Zutaten (eine pro Zeile)</label>
+    <textarea class="in">2 Stück Entrecôte, 3 cm dick
+2 EL Öl
+Salz, Pfeffer</textarea>
+    <label>Schritte</label>
+    <textarea class="in">Fleisch 1 Std. vorher aus dem Kühlschrank nehmen.
+Grill auf 250 °C vorheizen.</textarea>
+    <button class="btn" id="saveBtn">Speichern</button>
+  </div>
+
+  <div id="add" class="screen">
+    <h1>Rezept hinzufügen</h1>
+    <div class="opt" data-go="edit"><span>⌨️</span><div>Per Tastatur<small>Leeres Rezept anlegen</small></div></div>
+    <div class="opt" data-sheet="Screenshot"><span>📷</span><div>Aus Screenshot oder Foto<small>Text wird erkannt und in Felder aufgeteilt</small></div></div>
+    <div class="opt" data-sheet="Webseite"><span>🌐</span><div>Von Webseite<small>Link einfügen, Rezept wird gelesen</small></div></div>
+    <div class="opt" data-sheet="Sprache"><span>🎙️</span><div>Per Sprache<small>Einfach erzählen oder diktieren</small></div></div>
+    <div class="opt" data-sheet="Teilen"><span>📤</span><div>Aus anderer App teilen<small>Link oder Screenshot an die App senden</small></div></div>
+  </div>
+
+  <div id="shop" class="screen">
+    <h1>Einkaufsliste</h1>
+    <div class="row"><span>☐ Entrecôte, 2 Stück</span><small style="color:var(--mu)">Grill-Abend</small></div>
+    <div class="row"><span>☐ Kartoffeln, 800 g</span><small style="color:var(--mu)">Ofenkartoffeln</small></div>
+    <div class="row"><span>☑ Öl</span><small style="color:var(--mu)">2 Rezepte</small></div>
+    <p style="color:var(--mu);font-size:13px;margin-top:12px">Zutaten aus Rezepten lassen sich mit einem Tipp hier hinzufügen. Die Liste wird mit allen Handys synchronisiert.</p>
+  </div>
+
+  <div id="settings" class="screen">
+    <h1>Einstellungen</h1>
+    <h2>Sync</h2>
+    <div class="row"><span>ioBroker-Adresse</span><small style="color:var(--mu)">192.168.178.54:8084</small></div>
+    <div class="row"><span>Status</span><small style="color:var(--ok)">Verbunden</small></div>
+    <h2>Verwalten</h2>
+    <div class="row"><span>Kategorien bearbeiten</span>›</div>
+    <div class="row"><span>Zubereitungsarten bearbeiten</span>›</div>
+    <div class="row"><span>Backup als Datei exportieren</span>›</div>
+    <div class="row"><span>App-Update prüfen</span>›</div>
+  </div>
+
+  <button class="fab" id="fab" data-go="add">＋</button>
+  <nav>
+    <button data-go="home" class="on"><span>📖</span>Rezepte</button>
+    <button data-go="shop"><span>🛒</span>Einkauf</button>
+    <button data-go="add"><span>➕</span>Neu</button>
+    <button data-go="settings"><span>⚙️</span>Einstellungen</button>
+  </nav>
+
+  <div id="sheet"><div id="sheetBody"></div></div>
+  <div id="kochen"></div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+const R=[
+ {id:1,t:'Entrecôte vom Grill',e:'🥩',c:['Fleisch'],m:['Grill'],min:25,f:1,col:'#4a2418',p:2,ing:[['2','Stück','Entrecôte, 3 cm dick'],['2','EL','Öl'],['1','Prise','Salz und Pfeffer']],st:['Fleisch 1 Std. vorher aus dem Kühlschrank nehmen.','Grill auf 250 °C vorheizen, Fleisch trocken tupfen und ölen.','Je Seite 3 bis 4 Minuten direkt grillen, dann 5 Minuten indirekt ziehen lassen.','Vor dem Schneiden 5 Minuten ruhen lassen, erst dann salzen.']},
+ {id:2,t:'Knusprige Hähnchenschenkel',e:'🍗',c:['Fleisch','Schnell'],m:['Airfryer','Backofen'],min:35,f:0,col:'#4a3418',p:4,ing:[['8','Stück','Hähnchenunterschenkel'],['1','EL','Paprikapulver'],['2','EL','Öl'],['1','TL','Salz']],st:['Schenkel trocken tupfen und mit Gewürzen und Öl einreiben.','Im Airfryer bei 190 °C 18 Minuten garen, einmal wenden.','Kurz ruhen lassen und servieren.']},
+ {id:3,t:'Ofenkartoffeln mit Kräuterquark',e:'🥔',c:['Beilage','Vegetarisch'],m:['Backofen'],min:60,f:1,col:'#3b3a18',p:4,ing:[['800','g','Kartoffeln'],['3','EL','Olivenöl'],['250','g','Quark'],['1','Bund','Kräuter']],st:['Ofen auf 200 °C Ober-/Unterhitze vorheizen.','Kartoffeln waschen, halbieren, mit Öl und Salz auf das Blech legen.','50 Minuten backen.','Quark mit Kräutern verrühren und dazu reichen.']},
+ {id:4,t:'Spaghetti Aglio e Olio',e:'🍝',c:['Pasta','Schnell','Vegetarisch'],m:['Herd'],min:20,f:0,col:'#3d2a18',p:2,ing:[['200','g','Spaghetti'],['4','Zehen','Knoblauch'],['5','EL','Olivenöl'],['1','','Chilischote']],st:['Spaghetti in Salzwasser bissfest kochen.','Knoblauch in Scheiben in Öl bei mittlerer Hitze goldgelb braten.','Nudeln mit etwas Kochwasser in die Pfanne geben und schwenken.']},
+ {id:5,t:'Lachs vom Zedernbrett',e:'🐟',c:['Fisch'],m:['Grill'],min:30,f:0,col:'#183a4a',p:2,ing:[['2','Filets','Lachs'],['1','','Zedernbrett'],['1','EL','Honig'],['1','TL','Senf']],st:['Brett 1 Std. wässern.','Lachs mit Honig-Senf bestreichen und auf das Brett legen.','Bei 180 °C indirekt 15 Minuten grillen.']},
+ {id:6,t:'Pulled Pork im Slow Cooker',e:'🐖',c:['Fleisch'],m:['Slow Cooker','Backofen'],min:480,f:1,col:'#4a1f2a',p:8,ing:[['2','kg','Schweineschulter'],['4','EL','BBQ-Rub'],['200','ml','Apfelsaft']],st:['Fleisch einreiben und über Nacht ziehen lassen.','8 Stunden auf niedriger Stufe garen.','Mit zwei Gabeln zerzupfen.']}
+];
+const cats=['Alle','Fleisch','Fisch','Pasta','Beilage','Vegetarisch','Schnell','Favoriten'];
+const meths=['Alle','🔥 Grill','♨️ Backofen','🍳 Herd','🌀 Airfryer','🍲 Slow Cooker'];
+let cat='Alle',meth='Alle',cur=null,portions=0;
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+function chips(el,arr,sel,set){el.innerHTML=arr.map(a=>`<span class="chip ${a===sel?'on':''}">${a}</span>`).join('');
+ [...el.children].forEach((c,i)=>c.onclick=()=>{set(arr[i]);render()})}
+function render(){
+ chips($('#catChips'),cats,cat,v=>cat=v);chips($('#methChips'),meths,meth,v=>meth=v);
+ const q=$('#q').value.toLowerCase().trim();
+ const L=R.filter(r=>(cat==='Alle'||(cat==='Favoriten'?r.f:r.c.includes(cat)))&&(meth==='Alle'||meth.includes(r.m[0])||r.m.some(x=>meth.includes(x)))&&(!q||(r.t+r.c+r.m+r.ing.map(i=>i[2])).toLowerCase().includes(q)));
+ $('#list').innerHTML=L.length?L.map(r=>`<div class="rc" data-id="${r.id}"><div class="img" style="background:${r.col}">${r.e}</div><div class="b"><div class="t">${r.f?'<span class="fav">♥</span>':''}${r.t}</div><div class="m">${r.m.join(' · ')} · ${dur(r.min)}</div></div></div>`).join(''):'<p style="color:var(--mu);grid-column:1/3;padding:20px 0">Nichts gefunden. Anderen Filter probieren oder ein Rezept hinzufügen.</p>';
+ $$('.rc').forEach(c=>c.onclick=()=>open(+c.dataset.id));
+}
+const dur=m=>m>=60?Math.floor(m/60)+' Std.'+(m%60?' '+m%60+' Min.':''):m+' Min.';
+function open(id){cur=R.find(r=>r.id===id);portions=cur.p;detail();show('detail')}
+function fmt(n){return (Math.round(n*100)/100).toString().replace('.',',')}
+function detail(){const r=cur,k=portions/r.p;
+ $('#detail').innerHTML=`<button class="back" data-go="home">‹ Zurück</button>
+ <div class="hero" style="background:${r.col}">${r.e}</div><h1>${r.t}</h1>
+ <div class="tags">${r.c.map(c=>`<span class="tag">${c}</span>`).join('')}${r.m.map(c=>`<span class="tag m">${c}</span>`).join('')}<span class="tag">⏱ ${dur(r.min)}</span></div>
+ <div class="row"><span>Portionen</span><div class="stepper"><button id="mi">−</button><b>${portions}</b><button id="pl">+</button></div></div>
+ <h2>Zutaten</h2>${r.ing.map(i=>`<div class="ing"><b>${isNaN(parseFloat(i[0]))?i[0]:fmt(parseFloat(i[0])*k)} ${i[1]}</b><span>${i[2]}</span></div>`).join('')}
+ <h2>Zubereitung</h2>${r.st.map((s,n)=>`<div class="step"><i>${n+1}</i><div>${s}</div></div>`).join('')}
+ <button class="btn" id="go">▶ Kochmodus starten</button><button class="btn s" data-go="edit">✎ Bearbeiten</button><button class="btn s" id="toShop">🛒 Zutaten auf Einkaufsliste</button>`;
+ $('#mi').onclick=()=>{portions=Math.max(1,portions-1);detail()};$('#pl').onclick=()=>{portions++;detail()};
+ $('#go').onclick=()=>{$('#kochen').innerHTML=`<button class="back" id="kx">✕ Beenden</button><h1>${r.t}</h1><p style="color:var(--mu);margin-bottom:16px">Display bleibt an</p>${r.st.map((s,n)=>`<div class="step"><i>${n+1}</i><div>${s}</div></div>`).join('')}`;$('#kochen').classList.add('on');$('#kx').onclick=()=>$('#kochen').classList.remove('on')};
+ $('#toShop').onclick=()=>toast('Zutaten hinzugefügt');bind()}
+function show(id){$$('.screen').forEach(s=>s.classList.toggle('on',s.id===id));
+ $$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));$('#fab').style.display=id==='home'?'block':'none'}
+function bind(){$$('[data-go]').forEach(b=>b.onclick=()=>{show(b.dataset.go)})}
+function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',1800)}
+const sheets={Screenshot:['📷 Aus Screenshot','Bild auswählen. Die Texterkennung läuft auf dem Handy, danach werden Titel, Zutaten und Schritte vorbefüllt. Du prüfst alles, bevor es gespeichert wird.','Bild wählen'],
+ Webseite:['🌐 Von Webseite','Link einfügen. Die App liest das Rezept aus der Seite aus.','Rezept laden'],
+ Sprache:['🎙️ Per Sprache','Sprich das Rezept einfach ein. Die App teilt den Text in Zutaten und Schritte auf.','Aufnahme starten'],
+ Teilen:['📤 Teilen','In Browser oder Galerie auf Teilen tippen und „Rezepte“ wählen. Die App öffnet sich mit dem Inhalt.','Verstanden']};
+$$('[data-sheet]').forEach(o=>o.onclick=()=>{const s=sheets[o.dataset.sheet];
+ $('#sheetBody').innerHTML=`<h1 style="font-size:20px">${s[0]}</h1><p style="color:var(--mu);margin:8px 0">${s[1]}</p>${o.dataset.sheet==='Webseite'?'<input class="in" placeholder="https://…">':''}<button class="btn" id="sOk">${s[2]}</button><button class="btn s" id="sNo">Abbrechen</button>`;
+ $('#sheet').classList.add('on');$('#sNo').onclick=()=>$('#sheet').classList.remove('on');
+ $('#sOk').onclick=()=>{$('#sheet').classList.remove('on');if(o.dataset.sheet!=='Teilen'){toast('Entwurf erkannt, bitte prüfen');show('edit')}}});
+$('#saveBtn').onclick=()=>{toast('Gespeichert und synchronisiert');show('home')};
+$('#q').oninput=render;
+render();bind();show('home');
+</script>
+</body>
+</html>
