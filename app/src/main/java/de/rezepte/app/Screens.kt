@@ -292,11 +292,10 @@ fun PreviewDialog(drafts: List<Draft>, onBack: () -> Unit, onDone: () -> Unit, o
     val db = AppState.db
     val ctx = LocalContext.current
     val dup = drafts.map { AiImport.isDuplicate(db, it) }
-    var chosen by remember(drafts) { mutableStateOf(drafts.indices.filter { !dup[it] }.toSet()) }
     Dialog(onDismissRequest = onBack, properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false)) {
         Column(Modifier.background(Bg, RoundedCornerShape(24.dp)).padding(18.dp)) {
             Text("${drafts.size} Rezept${if (drafts.size == 1) "" else "e"} gefunden", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("Tippe bei einem Rezept auf „Prüfen“, um es anzusehen, zu ändern und zu speichern. Danach kommst du hierher zurück. Mit dem Haken wählst du Rezepte für „ohne Prüfung übernehmen“ aus. Rezepte, die es schon gibt, sind abgewählt.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
+            Text("Tippe bei einem Rezept auf „Prüfen“, um es anzusehen, zu ändern und zu speichern. Danach kommst du hierher zurück.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
             LazyColumn(Modifier.heightIn(max = 380.dp)) {
                 items(drafts.size) { i ->
                     val d = drafts[i]
@@ -310,16 +309,10 @@ fun PreviewDialog(drafts: List<Draft>, onBack: () -> Unit, onDone: () -> Unit, o
                             if (dup[i]) Text("Gibt es schon", color = Accent, fontSize = 12.sp)
                         }
                         Button(onClick = { onOpen(d) }, shape = RoundedCornerShape(12.dp)) { Text("Prüfen", fontWeight = FontWeight.Bold) }
-                        Spacer(Modifier.width(8.dp))
-                        Checkbox(checked = i in chosen, onCheckedChange = { chosen = if (it) chosen + i else chosen - i })
                     }
                 }
             }
-            BigButton("${chosen.size} ausgewählte ohne Prüfung übernehmen", secondary = true) {
-                if (chosen.isNotEmpty()) { AppState.importDrafts(drafts.filterIndexed { i, _ -> i in chosen })
-                    android.widget.Toast.makeText(ctx, "${chosen.size} Rezept(e) übernommen", android.widget.Toast.LENGTH_SHORT).show(); onDone() }
-            }
-            BigButton("Zurück", secondary = true) { onBack() }
+            BigButton("Fertig, Rest verwerfen", secondary = true) { onBack() }
         }
     }
 }
