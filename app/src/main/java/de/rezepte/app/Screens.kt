@@ -131,9 +131,13 @@ fun HomeScreen() {
                     items(list, key = { it.id }) { r -> RecipeRowItem(r, db, names) }
                 }
             } else {
-                LazyVerticalGrid(GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)) {
-                    items(list, key = { it.id }) { r -> RecipeTile(r, db, names) }
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)) {
+                    items(list.chunked(2), key = { it.first().id }) { pair ->
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            pair.forEach { r -> RecipeTile(r, db, names, Modifier.weight(1f).fillMaxHeight()) }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }
@@ -147,29 +151,29 @@ fun HomeScreen() {
 }
 
 private fun metaLine(r: Recipe, names: Map<String, String>) =
-    (r.mealIds.take(1) + r.methodIds.take(1)).mapNotNull { names[it] }.joinToString(" · ")
+    ((r.mealIds.take(1) + r.methodIds.take(1)).mapNotNull { names[it] } + durText(r.minutes)).filter { it.isNotBlank() }.joinToString(" · ")
 
-/** Flache Kachel: Foto im Format 16:9, darunter Titel (bis zu 2 Zeilen) und eine Zeile Mahlzeit und Zubereitung. Die Dauer steht auf dem Foto. */
+/** Titel mit deutscher Silbentrennung, damit lange Wörter nicht mitten im Wort brechen. */
+private val TitleStyle = androidx.compose.ui.text.TextStyle(
+    hyphens = androidx.compose.ui.text.style.Hyphens.Auto,
+    lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
+    localeList = androidx.compose.ui.text.intl.LocaleList("de")
+)
+
+/** Flache Kachel: Foto im Format 16:9, darunter Titel und die Angaben. Nichts wird abgeschnitten, Kacheln einer Reihe sind gleich hoch. */
 @Composable
-fun RecipeTile(r: Recipe, db: Db, names: Map<String, String>) {
-    Column(Modifier.background(Card, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).clickable { Nav.screen = Screen.Detail(r.id) }) {
-        Box {
-            RecipeImage(r, db, Modifier.fillMaxWidth().aspectRatio(16f / 9f), emojiSize = 34.sp, sample = 2)
-            if (r.minutes > 0) Text(
-                "⏱ " + durText(r.minutes), fontSize = 11.sp, color = TextC,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color(0xB3000000), RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 2.dp)
-            )
-        }
+fun RecipeTile(r: Recipe, db: Db, names: Map<String, String>, modifier: Modifier = Modifier) {
+    Column(modifier.background(Card, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).clickable { Nav.screen = Screen.Detail(r.id) }) {
+        RecipeImage(r, db, Modifier.fillMaxWidth().aspectRatio(16f / 9f), emojiSize = 34.sp, sample = 2)
         Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
-            Text((if (r.favorite) "♥ " else "") + r.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 2,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text((if (r.favorite) "♥ " else "") + r.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, style = TitleStyle.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp))
             val meta = metaLine(r, names)
-            if (meta.isNotBlank()) Text(meta, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (meta.isNotBlank()) Text(meta, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }
 
-/** Listenzeile: kleines Foto links, rechts Titel und Angaben. */
+/** Listenzeile: kleines Foto links, rechts Titel und Angaben, nichts abgeschnitten. */
 @Composable
 fun RecipeRowItem(r: Recipe, db: Db, names: Map<String, String>) {
     Row(
@@ -178,9 +182,9 @@ fun RecipeRowItem(r: Recipe, db: Db, names: Map<String, String>) {
     ) {
         RecipeImage(r, db, Modifier.width(84.dp).aspectRatio(4f / 3f), emojiSize = 24.sp, sample = 4)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Text((if (r.favorite) "♥ " else "") + r.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            val meta = (listOf(metaLine(r, names), durText(r.minutes)).filter { it.isNotBlank() }).joinToString(" · ")
-            if (meta.isNotBlank()) Text(meta, color = Muted, fontSize = 13.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text((if (r.favorite) "♥ " else "") + r.title, style = TitleStyle.copy(fontWeight = FontWeight.SemiBold))
+            val meta = metaLine(r, names)
+            if (meta.isNotBlank()) Text(meta, color = Muted, fontSize = 13.sp)
         }
     }
 }
