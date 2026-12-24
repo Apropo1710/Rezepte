@@ -30,6 +30,13 @@ jobs:
           gradle-version: '8.9'
       - name: Debug-APK bauen
         run: gradle --no-daemon testDebugUnitTest assembleDebug 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+      - name: Debug-APK zum Ausprobieren bereitstellen
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v5
+        with:
+          name: Rezepte-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
       - name: Protokoll bei Fehler ablegen
         if: failure()
         run: |
