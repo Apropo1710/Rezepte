@@ -58,6 +58,25 @@ textarea.in{min-height:90px;resize:vertical}
 #kochen .step{font-size:22px}
 .toast{position:absolute;left:50%;bottom:92px;transform:translateX(-50%);background:var(--ok);color:#0a2010;padding:10px 16px;border-radius:14px;font-weight:600;display:none;white-space:nowrap}
 .sync{font-size:12px;color:var(--ok);margin-bottom:8px}
+
+.sbar{display:flex;gap:8px;margin-bottom:10px}
+.sbar .search{flex:1;margin-bottom:0}
+.fbtn{position:relative;width:48px;border-radius:16px;border:0;background:var(--card);color:var(--tx);font-size:20px;cursor:pointer}
+.fbtn.on{background:var(--ac2);color:var(--ac)}
+.badge{position:absolute;top:-5px;right:-5px;background:var(--ac);color:#1a0d00;font-size:11px;font-weight:700;border-radius:10px;min-width:18px;height:18px;display:flex;align-items:center;justify-content:center}
+.act{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.act .chip{padding:5px 10px;font-size:12px;background:var(--ac2);border-color:var(--ac);color:var(--ac)}
+#fsheet{position:absolute;inset:0;background:#000a;display:none;align-items:flex-end;z-index:4}
+#fsheet.on{display:flex}
+#fsheet>div{background:var(--bg);width:100%;max-height:82%;overflow-y:auto;border-radius:26px 26px 0 0;padding:16px 16px 20px}
+.fh{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.fh b{font-size:19px}
+.fh a{color:var(--ac);font-size:14px;cursor:pointer}
+.chipwrap{display:flex;flex-wrap:wrap;gap:8px}
+.dev{display:inline-block;background:var(--ac2);color:var(--ac);font-weight:700;border-radius:12px;padding:5px 12px;margin-bottom:6px;font-size:14px}
+.dev.big{font-size:24px}
+.stepcard{background:var(--card);border-radius:16px;padding:12px;margin-bottom:10px}
+.stepcard .g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
 </style>
 </head>
 <body>
@@ -65,9 +84,9 @@ textarea.in{min-height:90px;resize:vertical}
   <div id="home" class="screen on">
     <h1>Rezepte</h1>
     <div class="sync">● Sync mit ioBroker aktiv · vor 2 Min.</div>
-    <div class="search">🔍<input id="q" placeholder="Suchen: Titel, Zutat, Notiz …" autocomplete="off"></div>
-    <div class="chips" id="catChips"></div>
-    <div class="chips" id="methChips"></div>
+    <div class="sbar"><div class="search">🔍<input id="q" placeholder="Suchen: Titel, Zutat, Notiz …" autocomplete="off"></div>
+      <button class="fbtn" id="fbtn" aria-label="Filter">⚙<span class="badge" id="fbadge" style="display:none"></span></button></div>
+    <div class="act" id="act"></div>
     <div class="grid" id="list"></div>
   </div>
 
@@ -77,6 +96,8 @@ textarea.in{min-height:90px;resize:vertical}
     <button class="back" data-go="home">‹ Abbrechen</button>
     <h1>Rezept bearbeiten</h1>
     <label>Titel</label><input class="in" id="eTitle" value="Entrecôte vom Grill">
+    <label>Mahlzeit (mehrere möglich)</label>
+    <div class="chips" style="flex-wrap:wrap"><span class="chip on">Hauptmahlzeit</span><span class="chip">Frühstück</span><span class="chip">Nachtisch</span><span class="chip">Snack</span><span class="chip">+ Neu</span></div>
     <label>Kategorien</label>
     <div class="chips" style="flex-wrap:wrap"><span class="chip on">Fleisch</span><span class="chip">Vorspeise</span><span class="chip">Schnell</span><span class="chip">+ Neue Kategorie</span></div>
     <label>Zubereitung (mehrere möglich)</label>
@@ -86,8 +107,12 @@ textarea.in{min-height:90px;resize:vertical}
 2 EL Öl
 Salz, Pfeffer</textarea>
     <label>Schritte</label>
-    <textarea class="in">Fleisch 1 Std. vorher aus dem Kühlschrank nehmen.
-Grill auf 250 °C vorheizen.</textarea>
+    <div class="stepcard"><b style="color:var(--ac)">Schritt 1</b>
+      <textarea class="in" style="margin-top:8px">Reis und Pilze zugeben, mit Brühe aufgießen, garen.</textarea>
+      <div class="g"><input class="in" placeholder="Min." value="18"><input class="in" placeholder="Sek."><input class="in" placeholder="°C" value="100"></div>
+      <div class="g" style="grid-template-columns:1fr 1fr"><input class="in" placeholder="Stufe" value="1"><label style="margin:0;display:flex;gap:8px;align-items:center;color:var(--tx)"><input type="checkbox" checked> Linkslauf</label></div>
+      <p style="color:var(--mu);font-size:12px;margin-top:8px">Zeit, Temperatur, Stufe und Linkslauf sind optional und erscheinen im Kochmodus groß.</p></div>
+    <button class="btn s">+ Schritt hinzufügen</button>
     <button class="btn" id="saveBtn">Speichern</button>
   </div>
 
@@ -114,6 +139,7 @@ Grill auf 250 °C vorheizen.</textarea>
     <div class="row"><span>ioBroker-Adresse</span><small style="color:var(--mu)">192.168.0.10:8084</small></div>
     <div class="row"><span>Status</span><small style="color:var(--ok)">Verbunden</small></div>
     <h2>Verwalten</h2>
+    <div class="row"><span>Mahlzeiten bearbeiten</span>›</div>
     <div class="row"><span>Kategorien bearbeiten</span>›</div>
     <div class="row"><span>Zubereitungsarten bearbeiten</span>›</div>
     <div class="row"><span>Backup als Datei exportieren</span>›</div>
@@ -128,6 +154,7 @@ Grill auf 250 °C vorheizen.</textarea>
     <button data-go="settings"><span>⚙️</span>Einstellungen</button>
   </nav>
 
+  <div id="fsheet"><div id="fbody"></div></div>
   <div id="sheet"><div id="sheetBody"></div></div>
   <div id="kochen"></div>
   <div class="toast" id="toast"></div>
@@ -135,28 +162,61 @@ Grill auf 250 °C vorheizen.</textarea>
 
 <script>
 const R=[
- {id:1,t:'Entrecôte vom Grill',e:'🥩',c:['Fleisch'],m:['Grill'],min:25,f:1,col:'#4a2418',p:2,ing:[['2','Stück','Entrecôte, 3 cm dick'],['2','EL','Öl'],['1','Prise','Salz und Pfeffer']],st:['Fleisch 1 Std. vorher aus dem Kühlschrank nehmen.','Grill auf 250 °C vorheizen, Fleisch trocken tupfen und ölen.','Je Seite 3 bis 4 Minuten direkt grillen, dann 5 Minuten indirekt ziehen lassen.','Vor dem Schneiden 5 Minuten ruhen lassen, erst dann salzen.']},
- {id:2,t:'Knusprige Hähnchenschenkel',e:'🍗',c:['Fleisch','Schnell'],m:['Airfryer','Backofen'],min:35,f:0,col:'#4a3418',p:4,ing:[['8','Stück','Hähnchenunterschenkel'],['1','EL','Paprikapulver'],['2','EL','Öl'],['1','TL','Salz']],st:['Schenkel trocken tupfen und mit Gewürzen und Öl einreiben.','Im Airfryer bei 190 °C 18 Minuten garen, einmal wenden.','Kurz ruhen lassen und servieren.']},
- {id:3,t:'Ofenkartoffeln mit Kräuterquark',e:'🥔',c:['Beilage','Vegetarisch'],m:['Backofen'],min:60,f:1,col:'#3b3a18',p:4,ing:[['800','g','Kartoffeln'],['3','EL','Olivenöl'],['250','g','Quark'],['1','Bund','Kräuter']],st:['Ofen auf 200 °C Ober-/Unterhitze vorheizen.','Kartoffeln waschen, halbieren, mit Öl und Salz auf das Blech legen.','50 Minuten backen.','Quark mit Kräutern verrühren und dazu reichen.']},
- {id:4,t:'Spaghetti Aglio e Olio',e:'🍝',c:['Pasta','Schnell','Vegetarisch'],m:['Herd'],min:20,f:0,col:'#3d2a18',p:2,ing:[['200','g','Spaghetti'],['4','Zehen','Knoblauch'],['5','EL','Olivenöl'],['1','','Chilischote']],st:['Spaghetti in Salzwasser bissfest kochen.','Knoblauch in Scheiben in Öl bei mittlerer Hitze goldgelb braten.','Nudeln mit etwas Kochwasser in die Pfanne geben und schwenken.']},
- {id:5,t:'Lachs vom Zedernbrett',e:'🐟',c:['Fisch'],m:['Grill'],min:30,f:0,col:'#183a4a',p:2,ing:[['2','Filets','Lachs'],['1','','Zedernbrett'],['1','EL','Honig'],['1','TL','Senf']],st:['Brett 1 Std. wässern.','Lachs mit Honig-Senf bestreichen und auf das Brett legen.','Bei 180 °C indirekt 15 Minuten grillen.']},
- {id:6,t:'Pulled Pork im Slow Cooker',e:'🐖',c:['Fleisch'],m:['Slow Cooker','Backofen'],min:480,f:1,col:'#4a1f2a',p:8,ing:[['2','kg','Schweineschulter'],['4','EL','BBQ-Rub'],['200','ml','Apfelsaft']],st:['Fleisch einreiben und über Nacht ziehen lassen.','8 Stunden auf niedriger Stufe garen.','Mit zwei Gabeln zerzupfen.']}
+ {id:1,ml:['Hauptmahlzeit'],t:'Entrecôte vom Grill',e:'🥩',c:['Fleisch'],m:['Grill'],min:25,f:1,col:'#4a2418',p:2,ing:[['2','Stück','Entrecôte, 3 cm dick'],['2','EL','Öl'],['1','Prise','Salz und Pfeffer']],st:['Fleisch 1 Std. vorher aus dem Kühlschrank nehmen.','Grill auf 250 °C vorheizen, Fleisch trocken tupfen und ölen.','Je Seite 3 bis 4 Minuten direkt grillen, dann 5 Minuten indirekt ziehen lassen.','Vor dem Schneiden 5 Minuten ruhen lassen, erst dann salzen.']},
+ {id:2,ml:['Hauptmahlzeit'],t:'Knusprige Hähnchenschenkel',e:'🍗',c:['Fleisch','Schnell'],m:['Airfryer','Backofen'],min:35,f:0,col:'#4a3418',p:4,ing:[['8','Stück','Hähnchenunterschenkel'],['1','EL','Paprikapulver'],['2','EL','Öl'],['1','TL','Salz']],st:['Schenkel trocken tupfen und mit Gewürzen und Öl einreiben.','Im Airfryer bei 190 °C 18 Minuten garen, einmal wenden.','Kurz ruhen lassen und servieren.']},
+ {id:3,ml:['Beilage'],t:'Ofenkartoffeln mit Kräuterquark',e:'🥔',c:['Beilage','Vegetarisch'],m:['Backofen'],min:60,f:1,col:'#3b3a18',p:4,ing:[['800','g','Kartoffeln'],['3','EL','Olivenöl'],['250','g','Quark'],['1','Bund','Kräuter']],st:['Ofen auf 200 °C Ober-/Unterhitze vorheizen.','Kartoffeln waschen, halbieren, mit Öl und Salz auf das Blech legen.','50 Minuten backen.','Quark mit Kräutern verrühren und dazu reichen.']},
+ {id:4,ml:['Hauptmahlzeit'],t:'Spaghetti Aglio e Olio',e:'🍝',c:['Pasta','Schnell','Vegetarisch'],m:['Herd'],min:20,f:0,col:'#3d2a18',p:2,ing:[['200','g','Spaghetti'],['4','Zehen','Knoblauch'],['5','EL','Olivenöl'],['1','','Chilischote']],st:['Spaghetti in Salzwasser bissfest kochen.','Knoblauch in Scheiben in Öl bei mittlerer Hitze goldgelb braten.','Nudeln mit etwas Kochwasser in die Pfanne geben und schwenken.']},
+ {id:5,ml:['Hauptmahlzeit'],t:'Lachs vom Zedernbrett',e:'🐟',c:['Fisch'],m:['Grill'],min:30,f:0,col:'#183a4a',p:2,ing:[['2','Filets','Lachs'],['1','','Zedernbrett'],['1','EL','Honig'],['1','TL','Senf']],st:['Brett 1 Std. wässern.','Lachs mit Honig-Senf bestreichen und auf das Brett legen.','Bei 180 °C indirekt 15 Minuten grillen.']},
+ {id:6,ml:['Hauptmahlzeit'],t:'Pulled Pork im Slow Cooker',e:'🐖',c:['Fleisch'],m:['Slow Cooker','Backofen'],min:480,f:1,col:'#4a1f2a',p:8,ing:[['2','kg','Schweineschulter'],['4','EL','BBQ-Rub'],['200','ml','Apfelsaft']],st:['Fleisch einreiben und über Nacht ziehen lassen.','8 Stunden auf niedriger Stufe garen.','Mit zwei Gabeln zerzupfen.']}
+ ,{id:7,ml:['Frühstück'],t:'Overnight Oats',e:'🥣',c:['Vegetarisch','Schnell'],m:['Ohne Kochen'],min:10,f:1,col:'#3b3a18',p:1,ing:[['50','g','Haferflocken'],['150','ml','Milch'],['1','EL','Honig']],st:['Alles verrühren und über Nacht kühlen.']},
+ {id:8,ml:['Nachtisch'],t:'Apfelkuchen vom Blech',e:'🍰',c:['Backen'],m:['Backofen'],min:55,f:0,col:'#4a1f2a',p:12,ing:[['1','kg','Äpfel'],['250','g','Mehl'],['150','g','Zucker']],st:['Teig rühren, Äpfel darauf, 40 Minuten bei 180 °C backen.']},
+ {id:9,ml:['Snack'],t:'Knusprige Kichererbsen',e:'🥜',c:['Vegetarisch','Schnell'],m:['Airfryer'],min:15,f:0,col:'#4a3418',p:2,ing:[['1','Dose','Kichererbsen'],['1','EL','Öl'],['1','TL','Paprikapulver']],st:['Abtropfen, würzen, bei 200 °C 12 Minuten im Airfryer garen.']}
+ ,{id:10,ml:['Hauptmahlzeit'],t:'Pilzrisotto',e:'🤖',c:['Vegetarisch'],m:['Monsieur Cuisine'],min:35,f:1,col:'#3d2a18',p:4,ing:[['1','','Zwiebel'],['300','g','Risottoreis'],['250','g','Champignons'],['900','ml','Gemüsebrühe']],st:[{t:'Zwiebel in den Mixtopf geben und zerkleinern.',d:'5 Sek. · Stufe 5'},{t:'Butter dazugeben und andünsten.',d:'3 Min. · 120 °C · Stufe 1'},{t:'Reis und Pilze zugeben, mit Brühe aufgießen, garen. Rührer einsetzen.',d:'18 Min. · 100 °C · Stufe 1 · Linkslauf'},'Mit Parmesan abschmecken und servieren.']}
 ];
-const cats=['Alle','Fleisch','Fisch','Pasta','Beilage','Vegetarisch','Schnell','Favoriten'];
-const meths=['Alle','🔥 Grill','♨️ Backofen','🍳 Herd','🌀 Airfryer','🍲 Slow Cooker'];
-let cat='Alle',meth='Alle',cur=null,portions=0;
+const meals=['Frühstück','Hauptmahlzeit','Vorspeise','Beilage','Nachtisch','Snack','Getränk'];
+const cats=['Fleisch','Fisch','Pasta','Vegetarisch','Schnell','Backen'];
+const meths=['Grill','Backofen','Herd','Airfryer','Monsieur Cuisine','Slow Cooker','Ohne Kochen'];
+const F={cat:new Set(),meth:new Set(),meal:new Set(),fav:false,quick:false};let sortBy='Titel';
+let cur=null,portions=0;
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-function chips(el,arr,sel,set){el.innerHTML=arr.map(a=>`<span class="chip ${a===sel?'on':''}">${a}</span>`).join('');
- [...el.children].forEach((c,i)=>c.onclick=()=>{set(arr[i]);render()})}
+const nAct=()=>F.cat.size+F.meth.size+F.meal.size+(F.fav?1:0)+(F.quick?1:0);
+function ok(r){const g=(S,arr)=>!S.size||arr.some(x=>S.has(x));return g(F.cat,r.c)&&g(F.meth,r.m)&&g(F.meal,r.ml)&&(!F.fav||r.f)&&(!F.quick||r.min<=30)}
 function render(){
- chips($('#catChips'),cats,cat,v=>cat=v);chips($('#methChips'),meths,meth,v=>meth=v);
  const q=$('#q').value.toLowerCase().trim();
- const L=R.filter(r=>(cat==='Alle'||(cat==='Favoriten'?r.f:r.c.includes(cat)))&&(meth==='Alle'||meth.includes(r.m[0])||r.m.some(x=>meth.includes(x)))&&(!q||(r.t+r.c+r.m+r.ing.map(i=>i[2])).toLowerCase().includes(q)));
- $('#list').innerHTML=L.length?L.map(r=>`<div class="rc" data-id="${r.id}"><div class="img" style="background:${r.col}">${r.e}</div><div class="b"><div class="t">${r.f?'<span class="fav">♥</span>':''}${r.t}</div><div class="m">${r.m.join(' · ')} · ${dur(r.min)}</div></div></div>`).join(''):'<p style="color:var(--mu);grid-column:1/3;padding:20px 0">Nichts gefunden. Anderen Filter probieren oder ein Rezept hinzufügen.</p>';
+ let L=R.filter(r=>ok(r)&&(!q||(r.t+r.c+r.m+r.ml+r.ing.map(i=>i[2])).toLowerCase().includes(q)));
+ L.sort((a,b)=>sortBy==='Kürzeste Zeit'?a.min-b.min:sortBy==='Neueste'?b.id-a.id:a.t.localeCompare(b.t,'de'));
+ const n=nAct();$('#fbadge').style.display=n?'flex':'none';$('#fbadge').textContent=n;$('#fbtn').classList.toggle('on',n>0);
+ const tags=[...F.meal,...F.cat,...F.meth].map(x=>[x,()=>{F.meal.delete(x);F.cat.delete(x);F.meth.delete(x)}]);
+ if(F.fav)tags.push(['♥ Favoriten',()=>F.fav=false]);if(F.quick)tags.push(['⏱ bis 30 Min.',()=>F.quick=false]);
+ $('#act').innerHTML=tags.map(t=>`<span class="chip">${t[0]} ✕</span>`).join('');
+ [...$('#act').children].forEach((c,i)=>c.onclick=()=>{tags[i][1]();render()});
+ $('#list').innerHTML=L.length?L.map(r=>`<div class="rc" data-id="${r.id}"><div class="img" style="background:${r.col}">${r.e}</div><div class="b"><div class="t">${r.f?'<span class="fav">♥</span>':''}${r.t}</div><div class="m">${r.ml[0]} · ${r.m.join(' · ')} · ${dur(r.min)}</div></div></div>`).join(''):'<p style="color:var(--mu);grid-column:1/3;padding:20px 0">Nichts gefunden. Filter lockern oder ein Rezept hinzufügen.</p>';
  $$('.rc').forEach(c=>c.onclick=()=>open(+c.dataset.id));
 }
+function sheetGroup(title,arr,S){return `<h2>${title}</h2><div class="chipwrap">${arr.map(a=>`<span class="chip ${S.has(a)?'on':''}" data-g="${title}" data-v="${a}">${a}</span>`).join('')}</div>`}
+function filterSheet(){
+ const cnt=R.filter(ok).length;
+ $('#fbody').innerHTML=`<div class="fh"><b>Filter</b><a id="freset">Zurücksetzen</a></div>
+ ${sheetGroup('Mahlzeit',meals,F.meal)}${sheetGroup('Kategorie',cats,F.cat)}${sheetGroup('Zubereitung',meths,F.meth)}
+ <h2>Weiteres</h2><div class="chipwrap"><span class="chip ${F.fav?'on':''}" data-g="x" data-v="fav">♥ Nur Favoriten</span><span class="chip ${F.quick?'on':''}" data-g="x" data-v="quick">⏱ Bis 30 Minuten</span></div>
+ <h2>Sortieren</h2><div class="chipwrap">${['Titel','Neueste','Kürzeste Zeit'].map(x=>`<span class="chip ${sortBy===x?'on':''}" data-g="s" data-v="${x}">${x}</span>`).join('')}</div>
+ <button class="btn" id="fok">${cnt} Rezepte anzeigen</button>
+ <button class="btn s" id="fedit">Mahlzeiten und Kategorien bearbeiten</button>`;
+ $$('#fbody .chip').forEach(c=>c.onclick=()=>{const g=c.dataset.g,v=c.dataset.v;
+  const S={Mahlzeit:F.meal,Kategorie:F.cat,Zubereitung:F.meth}[g];
+  if(S){S.has(v)?S.delete(v):S.add(v)}else if(g==='s')sortBy=v;else F[v]=!F[v];
+  filterSheet();render()});
+ $('#freset').onclick=()=>{F.cat.clear();F.meth.clear();F.meal.clear();F.fav=F.quick=false;filterSheet();render()};
+ $('#fok').onclick=()=>$('#fsheet').classList.remove('on');
+ $('#fedit').onclick=()=>{$('#fsheet').classList.remove('on');show('settings');toast('Hier verwaltest du Gruppen und Einträge')};
+ $('#fsheet').classList.add('on');
+}
+$('#fbtn').onclick=filterSheet;
+$('#fsheet').onclick=e=>{if(e.target.id==='fsheet')e.target.classList.remove('on')};
 const dur=m=>m>=60?Math.floor(m/60)+' Std.'+(m%60?' '+m%60+' Min.':''):m+' Min.';
 function open(id){cur=R.find(r=>r.id===id);portions=cur.p;detail();show('detail')}
+function stepHtml(s,n,big){const o=typeof s==='string'?{t:s}:s;
+ return `<div class="step"><i>${n+1}</i><div>${o.d?`<div class="dev ${big?'big':''}">${o.d}</div>`:''}${o.t}</div></div>`}
 function fmt(n){return (Math.round(n*100)/100).toString().replace('.',',')}
 function detail(){const r=cur,k=portions/r.p;
  $('#detail').innerHTML=`<button class="back" data-go="home">‹ Zurück</button>
@@ -164,10 +224,10 @@ function detail(){const r=cur,k=portions/r.p;
  <div class="tags">${r.c.map(c=>`<span class="tag">${c}</span>`).join('')}${r.m.map(c=>`<span class="tag m">${c}</span>`).join('')}<span class="tag">⏱ ${dur(r.min)}</span></div>
  <div class="row"><span>Portionen</span><div class="stepper"><button id="mi">−</button><b>${portions}</b><button id="pl">+</button></div></div>
  <h2>Zutaten</h2>${r.ing.map(i=>`<div class="ing"><b>${isNaN(parseFloat(i[0]))?i[0]:fmt(parseFloat(i[0])*k)} ${i[1]}</b><span>${i[2]}</span></div>`).join('')}
- <h2>Zubereitung</h2>${r.st.map((s,n)=>`<div class="step"><i>${n+1}</i><div>${s}</div></div>`).join('')}
+ <h2>Zubereitung</h2>${r.st.map((s,n)=>stepHtml(s,n,false)).join('')}
  <button class="btn" id="go">▶ Kochmodus starten</button><button class="btn s" data-go="edit">✎ Bearbeiten</button><button class="btn s" id="toShop">🛒 Zutaten auf Einkaufsliste</button>`;
  $('#mi').onclick=()=>{portions=Math.max(1,portions-1);detail()};$('#pl').onclick=()=>{portions++;detail()};
- $('#go').onclick=()=>{$('#kochen').innerHTML=`<button class="back" id="kx">✕ Beenden</button><h1>${r.t}</h1><p style="color:var(--mu);margin-bottom:16px">Display bleibt an</p>${r.st.map((s,n)=>`<div class="step"><i>${n+1}</i><div>${s}</div></div>`).join('')}`;$('#kochen').classList.add('on');$('#kx').onclick=()=>$('#kochen').classList.remove('on')};
+ $('#go').onclick=()=>{$('#kochen').innerHTML=`<button class="back" id="kx">✕ Beenden</button><h1>${r.t}</h1><p style="color:var(--mu);margin-bottom:16px">Display bleibt an</p>${r.st.map((s,n)=>stepHtml(s,n,true)).join('')}`;$('#kochen').classList.add('on');$('#kx').onclick=()=>$('#kochen').classList.remove('on')};
  $('#toShop').onclick=()=>toast('Zutaten hinzugefügt');bind()}
 function show(id){$$('.screen').forEach(s=>s.classList.toggle('on',s.id===id));
  $$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));$('#fab').style.display=id==='home'?'block':'none'}
