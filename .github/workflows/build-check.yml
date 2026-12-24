@@ -1,0 +1,44 @@
+name: Build-Prüfung
+
+# Baut bei jedem Push eine Debug-APK (ohne Secrets), damit Kompilierfehler sofort auffallen.
+# Bei einem Fehler landet das Build-Protokoll im Branch ci-log (build.log).
+on:
+  push:
+    branches-ignore: [ ci-log ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Debug-APK bauen
+        run: gradle --no-daemon testDebugUnitTest assembleDebug 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+      - name: Protokoll bei Fehler ablegen
+        if: failure()
+        run: |
+          grep -E "^e: |error:|FAILED|What went wrong" -A3 build.log | head -300 > errors.log || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan ci-log-tmp
+          git rm -rf --cached . >/dev/null
+          echo "$GITHUB_SHA" > sha.txt
+          git add -f build.log errors.log sha.txt
+          git commit -m "CI-Protokoll für $GITHUB_SHA [skip ci]"
+          git push -f origin HEAD:ci-log

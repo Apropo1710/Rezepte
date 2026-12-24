@@ -1,0 +1,85 @@
+package de.rezepte.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** Einfache Navigation ohne Zusatzbibliothek. */
+object Nav {
+    var screen by mutableStateOf<Screen>(Screen.Home)
+    var pendingShare by mutableStateOf<String?>(null)
+}
+
+sealed class Screen {
+    object Home : Screen()
+    object Settings : Screen()
+    object Labels : Screen()
+    data class Detail(val id: String) : Screen()
+    data class Edit(val draft: Recipe) : Screen()
+}
+
+val RecipeColors = listOf(0xFF4A2418, 0xFF4A3418, 0xFF3B3A18, 0xFF3D2A18, 0xFF183A4A, 0xFF4A1F2A).map { Color(it) }
+fun colorFor(r: Recipe) = RecipeColors[(r.id.hashCode().and(0x7fffffff)) % RecipeColors.size]
+fun emojiFor(db: Db, r: Recipe): String =
+    (r.methodIds + r.categoryIds).firstNotNullOfOrNull { id -> (db.methods + db.categories).firstOrNull { it.id == id }?.emoji?.ifBlank { null } } ?: "🍽️"
+
+fun durText(m: Int) = when {
+    m <= 0 -> ""
+    m >= 60 -> "${m / 60} Std." + if (m % 60 > 0) " ${m % 60} Min." else ""
+    else -> "$m Min."
+}
+
+fun fmt(n: Double): String {
+    val r = Math.round(n * 100) / 100.0
+    return (if (r == Math.floor(r)) r.toLong().toString() else r.toString()).replace('.', ',')
+}
+
+@Composable
+fun Title(text: String) = Text(text, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
+
+@Composable
+fun SectionHead(text: String) = Text(text.uppercase(), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+    modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
+
+@Composable
+fun Tag(text: String, accent: Boolean = false) = Box(
+    Modifier.background(if (accent) AccentDim else Card2, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 5.dp)
+) { Text(text, fontSize = 12.sp, color = if (accent) Accent else Muted) }
+
+@Composable
+fun ChipRow(options: List<Pair<String, String>>, selected: String?, onSelect: (String?) -> Unit, allLabel: String = "Alle") {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+        item { FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text(allLabel) }) }
+        items(options) { (id, label) ->
+            FilterChip(selected = selected == id, onClick = { onSelect(if (selected == id) null else id) }, label = { Text(label) })
+        }
+    }
+}
+
+@Composable
+fun BigButton(text: String, secondary: Boolean = false, onClick: () -> Unit) {
+    Button(
+        onClick = onClick, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(52.dp), shape = RoundedCornerShape(16.dp),
+        colors = if (secondary) ButtonDefaults.buttonColors(containerColor = Card2, contentColor = TextC) else ButtonDefaults.buttonColors()
+    ) { Text(text, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+}
+
+@Composable
+fun RowCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier.fillMaxWidth().padding(bottom = 8.dp).background(Card, RoundedCornerShape(14.dp))
+            .let { if (onClick != null) it.clickable { onClick() } else it }.padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, content = content
+    )
+}

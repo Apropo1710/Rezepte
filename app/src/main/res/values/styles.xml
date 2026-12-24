@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Rezepte" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/rz_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <color name="rz_bg">#14110F</color>
+    <color name="ic_launcher_background">#FF8A3D</color>
+</resources>
