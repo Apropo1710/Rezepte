@@ -24,6 +24,8 @@ val TextScales = listOf("Normal" to 1f, "Groß" to 1.2f, "Sehr groß" to 1.4f)
 object Nav {
     var screen by mutableStateOf<Screen>(Screen.Home)
     var pendingShare by mutableStateOf<String?>(null)
+    /** Gefundene KI-Rezepte, die noch geprüft werden. Bleiben erhalten, bis sie gespeichert oder verworfen sind. */
+    var pendingDrafts by mutableStateOf<List<Draft>>(emptyList())
     var pendingShareImages by mutableStateOf<List<android.net.Uri>>(emptyList())
 }
 
@@ -78,7 +80,7 @@ fun BigButton(text: String, secondary: Boolean = false, onClick: () -> Unit) {
     Button(
         onClick = onClick, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(52.dp), shape = RoundedCornerShape(16.dp),
         colors = if (secondary) ButtonDefaults.buttonColors(containerColor = Card2, contentColor = TextC) else ButtonDefaults.buttonColors()
-    ) { Text(text, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+    ) { Text(text, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
 }
 
 @Composable

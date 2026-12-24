@@ -67,6 +67,10 @@ fun ShareHandler() {
     val images = Nav.pendingShareImages
     if (shared != null) ImportDialog(initial = shared, onClose = { Nav.pendingShare = null })
     else if (images.isNotEmpty()) ImportDialog(initial = "", initialImages = images, onClose = { Nav.pendingShareImages = emptyList() })
+    else if (Nav.pendingDrafts.isNotEmpty() && Nav.screen !is Screen.Edit) {
+        PreviewDialog(Nav.pendingDrafts, onBack = { Nav.pendingDrafts = emptyList() }, onDone = { Nav.pendingDrafts = emptyList() },
+            onOpen = { d -> val r = AppState.prepareDraft(d); Nav.pendingDrafts = Nav.pendingDrafts - d; Nav.screen = Screen.Edit(r) })
+    }
 }
 
 @Composable
@@ -191,7 +195,6 @@ fun ImportDialog(initial: String, onClose: () -> Unit, initialImages: List<andro
     var info by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var drafts by remember { mutableStateOf<List<Draft>?>(null) }
     var copied by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
@@ -199,7 +202,7 @@ fun ImportDialog(initial: String, onClose: () -> Unit, initialImages: List<andro
     fun openEditor(r: Recipe) { onClose(); Nav.screen = Screen.Edit(r) }
     /** Ein neues Rezept geht direkt in den Editor zur Prüfung, mehrere oder bekannte erst in die Auswahl. */
     fun showDrafts(ai: List<Draft>) {
-        if (ai.size == 1 && !AiImport.isDuplicate(AppState.db, ai[0])) openEditor(AppState.prepareDraft(ai[0])) else drafts = ai
+        if (ai.size == 1 && !AiImport.isDuplicate(AppState.db, ai[0])) openEditor(AppState.prepareDraft(ai[0])) else { onClose(); Nav.pendingDrafts = ai }
     }
     var sent by remember { mutableStateOf(false) }
     var lastImages by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
@@ -244,7 +247,6 @@ fun ImportDialog(initial: String, onClose: () -> Unit, initialImages: List<andro
             }
         } else openEditor(TextImport.parse(t))
     }
-    drafts?.let { list -> PreviewDialog(list, onBack = { drafts = null }, onDone = onClose, onOpen = { r -> onClose(); Nav.screen = Screen.Edit(r) }); return }
     Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false)) {
         Column(Modifier.background(Bg, RoundedCornerShape(24.dp)).padding(18.dp).verticalScroll(rememberScrollState())) {
             Text("Rezept hinzufügen", fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -286,19 +288,19 @@ fun ImportDialog(initial: String, onClose: () -> Unit, initialImages: List<andro
 }
 
 @Composable
-fun PreviewDialog(drafts: List<Draft>, onBack: () -> Unit, onDone: () -> Unit, onOpen: (Recipe) -> Unit) {
+fun PreviewDialog(drafts: List<Draft>, onBack: () -> Unit, onDone: () -> Unit, onOpen: (Draft) -> Unit) {
     val db = AppState.db
     val ctx = LocalContext.current
     val dup = drafts.map { AiImport.isDuplicate(db, it) }
-    var chosen by remember { mutableStateOf(drafts.indices.filter { !dup[it] }.toSet()) }
+    var chosen by remember(drafts) { mutableStateOf(drafts.indices.filter { !dup[it] }.toSet()) }
     Dialog(onDismissRequest = onBack, properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false)) {
         Column(Modifier.background(Bg, RoundedCornerShape(24.dp)).padding(18.dp)) {
             Text("${drafts.size} Rezept${if (drafts.size == 1) "" else "e"} gefunden", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("Tippe auf ein Rezept, um es zu prüfen und zu speichern. Oder wähle aus und übernimm alle ohne Prüfung. Rezepte, die es schon gibt, sind abgewählt.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
+            Text("Tippe bei einem Rezept auf „Prüfen“, um es anzusehen, zu ändern und zu speichern. Danach kommst du hierher zurück. Mit dem Haken wählst du Rezepte für „ohne Prüfung übernehmen“ aus. Rezepte, die es schon gibt, sind abgewählt.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
             LazyColumn(Modifier.heightIn(max = 380.dp)) {
                 items(drafts.size) { i ->
                     val d = drafts[i]
-                    RowCard(onClick = { onOpen(AppState.prepareDraft(d)) }) {
+                    RowCard(onClick = { onOpen(d) }) {
                         Column(Modifier.weight(1f)) {
                             Text(d.recipe.title, fontWeight = FontWeight.SemiBold)
                             Text(
@@ -307,6 +309,8 @@ fun PreviewDialog(drafts: List<Draft>, onBack: () -> Unit, onDone: () -> Unit, o
                             )
                             if (dup[i]) Text("Gibt es schon", color = Accent, fontSize = 12.sp)
                         }
+                        Button(onClick = { onOpen(d) }, shape = RoundedCornerShape(12.dp)) { Text("Prüfen", fontWeight = FontWeight.Bold) }
+                        Spacer(Modifier.width(8.dp))
                         Checkbox(checked = i in chosen, onCheckedChange = { chosen = if (it) chosen + i else chosen - i })
                     }
                 }
