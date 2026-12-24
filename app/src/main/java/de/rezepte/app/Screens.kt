@@ -318,7 +318,7 @@ fun FlowRowTags(tags: List<Pair<String, Boolean>>) {
 
 @Composable
 fun StepRow(n: Int, step: Step, size: androidx.compose.ui.unit.TextUnit, bigDevice: Boolean = false) {
-    Row(Modifier.padding(bottom = 14.dp)) {
+    Row(Modifier.padding(bottom = if (bigDevice) 32.dp else 18.dp)) {
         Box(Modifier.size(26.dp).background(AccentDim, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
             Text("$n", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
@@ -469,7 +469,7 @@ fun EditScreen(draft: Recipe) {
             if (title.isBlank()) return@BigButton
             val r = draft.copy(
                 title = title.trim(), categoryIds = cats.toList(), methodIds = meths.toList(), mealIds = mealSel.toList(), photo = photo,
-                ingredients = ings.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { SchemaOrg.parseIngredient(it) },
+                ingredients = SchemaOrg.mergeBroken(ings.lines()).map { SchemaOrg.parseIngredient(it) },
                 steps = steps.map { it.copy(text = it.text.trim(), level = it.level.trim()) }.filter { it.text.isNotEmpty() },
                 minutes = minutes.toIntOrNull() ?: 0, tempC = temp.toIntOrNull() ?: 0, portions = (portions.toIntOrNull() ?: 2).coerceAtLeast(1), note = note.trim()
             )

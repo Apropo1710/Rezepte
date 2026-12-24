@@ -137,4 +137,35 @@ Guten Appetit!"""
         val db = Db(listOf(Recipe(id = "1", title = "A", photo = "abc")))
         assertEquals("abc", DbJson.fromJson(DbJson.toJson(db)).recipes[0].photo)
     }
+
+    @Test fun kommasInZutatenBleibenZusammen() {
+        val z = SchemaOrg.parseIngredient("25 Scheibe Bacon (Frühstücksspeck, ca. 250 g)")
+        assertEquals(Ingredient(25.0, "Scheibe", "Bacon (Frühstücksspeck, ca. 250 g)"), z)
+        assertEquals(Ingredient(1.5, "l", "Milch"), SchemaOrg.parseIngredient("1,5 l Milch"))
+        assertEquals(Ingredient(0.5, "l", "Brühe, heiß"), SchemaOrg.parseIngredient("0,5 l Brühe, heiß"))
+        assertEquals(Ingredient(2.5, "kg", "Mehl"), SchemaOrg.parseIngredient("2,5 kg Mehl"))
+    }
+
+    @Test fun zerrisseneZutatWirdRepariert() {
+        val kaputt = listOf("200 g Schmand", "25 Scheibe Bacon (Frühstücksspeck", "ca. 250 g)", "1 Prise Pfeffer")
+        assertEquals(listOf("200 g Schmand", "25 Scheibe Bacon (Frühstücksspeck, ca. 250 g)", "1 Prise Pfeffer"), SchemaOrg.mergeBroken(kaputt))
+        assertEquals(listOf("a (b,", "c)"), listOf("a (b,", "c)")) // Kontrolle
+        assertEquals(listOf("a (b, c)"), SchemaOrg.mergeBroken(listOf("a (b,", "c)")))
+        // Intakte Listen bleiben unverändert, auch mit Klammern
+        val ok = listOf("100 g Käse (z. B. Parmesan oder Emmentaler)", "1 Stiel Petersilie (optional)")
+        assertEquals(ok, SchemaOrg.mergeBroken(ok))
+    }
+
+    @Test fun webseiteMitZerrissenerZutat() {
+        val html = """<script type="application/ld+json">{"@type":"Recipe","name":"Bacon Bomb","recipeIngredient":["200 g Schmand","25 Scheibe Bacon (Frühstücksspeck","ca. 250 g)"]}</script>"""
+        val r = SchemaOrg.parse(html)!!
+        assertEquals(2, r.ingredients.size)
+        assertEquals("Bacon (Frühstücksspeck, ca. 250 g)", r.ingredients[1].name)
+    }
+
+    @Test fun textImportRepariertUmbruchInKlammer() {
+        val r = TextImport.parse("Bacon Bomb\nZutaten\n200 g Schmand\n25 Scheibe Bacon (Frühstücksspeck,\nca. 250 g)\nZubereitung\nMischen.")
+        assertEquals(2, r.ingredients.size)
+        assertEquals("Bacon (Frühstücksspeck, ca. 250 g)", r.ingredients[1].name)
+    }
 }

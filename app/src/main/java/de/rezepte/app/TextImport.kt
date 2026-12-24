@@ -40,7 +40,7 @@ object TextImport {
         }
         return Recipe(
             title = title,
-            ingredients = ings.map { SchemaOrg.parseIngredient(it) }.filter { it.name.isNotBlank() },
+            ingredients = SchemaOrg.mergeBroken(ings).map { SchemaOrg.parseIngredient(it) }.filter { it.name.isNotBlank() },
             steps = steps.map { Step(it) }
         )
     }

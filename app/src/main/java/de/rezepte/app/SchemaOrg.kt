@@ -66,7 +66,7 @@ object SchemaOrg {
 
     private fun toRecipe(o: JSONObject, url: String): Recipe {
         val ings = o.optJSONArray("recipeIngredient")
-        val ingredients = if (ings == null) emptyList() else (0 until ings.length()).map { parseIngredient(clean(ings.optString(it))) }
+        val ingredients = if (ings == null) emptyList() else mergeBroken((0 until ings.length()).map { clean(ings.optString(it)) }).map { parseIngredient(it) }
         return Recipe(
             title = clean(o.optString("name")),
             ingredients = ingredients.filter { it.name.isNotBlank() },
@@ -103,6 +103,26 @@ object SchemaOrg {
         "dose", "dosen", "stück", "stk", "stk.", "zehe", "zehen", "scheibe", "scheiben", "tasse", "tassen", "becher", "glas",
         "zweig", "zweige", "handvoll", "schuss", "tbsp", "tsp", "cup", "cups", "oz", "lb"
     )
+
+    /**
+     * Setzt Zutaten wieder zusammen, die eine Quelle mitten in einer Klammer getrennt hat, etwa
+     * "25 Scheibe Bacon (Frühstücksspeck" und "ca. 250 g)". Solange eine Klammer offen ist, wird die
+     * nächste Zeile angehängt. Sonst bleibt jede Zeile für sich.
+     */
+    fun mergeBroken(lines: List<String>): List<String> {
+        val out = mutableListOf<String>()
+        var open = false
+        for (raw in lines) {
+            val l = raw.trim()
+            if (l.isEmpty()) continue
+            if (open && out.isNotEmpty()) {
+                val prev = out.removeAt(out.lastIndex)
+                out += if (prev.endsWith(",")) "$prev $l" else "$prev, $l"
+            } else out += l
+            open = out.last().count { it == '(' } > out.last().count { it == ')' }
+        }
+        return out
+    }
 
     /** "2 EL Öl", "1/2 TL Salz", "1,5 kg Mehl", "½ Bund Petersilie", "Salz". */
     fun parseIngredient(line: String): Ingredient {
