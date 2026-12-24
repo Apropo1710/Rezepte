@@ -1,0 +1,13 @@
+e: file:///home/runner/work/Rezepte/Rezepte/app/build.gradle.kts:9:30: Unresolved reference: time
+e: file:///home/runner/work/Rezepte/Rezepte/app/build.gradle.kts:9:58: Unresolved reference: time
+e: file:///home/runner/work/Rezepte/Rezepte/app/build.gradle.kts:10:18: Unresolved reference: time
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798121399498.json
+
+FAILURE: Build failed with an exception.
+--
+* What went wrong:
+Script compilation errors:
+
+  Line 09: val buildTime: String = java.time.ZonedDateTime.now(java.time.ZoneId.of("Europe/Berlin"))
+--
+BUILD FAILED in 13s

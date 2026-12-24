@@ -1,0 +1,35 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :app
+e: file:///home/runner/work/Rezepte/Rezepte/app/build.gradle.kts:9:30: Unresolved reference: time
+e: file:///home/runner/work/Rezepte/Rezepte/app/build.gradle.kts:9:58: Unresolved reference: time
+e: file:///home/runner/work/Rezepte/Rezepte/app/build.gradle.kts:10:18: Unresolved reference: time
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798121399498.json
+
+FAILURE: Build failed with an exception.
+
+* Where:
+Build file '/home/runner/work/Rezepte/Rezepte/app/build.gradle.kts' line: 9
+
+* What went wrong:
+Script compilation errors:
+
+  Line 09: val buildTime: String = java.time.ZonedDateTime.now(java.time.ZoneId.of("Europe/Berlin"))
+                                        ^ Unresolved reference: time
+
+  Line 09: val buildTime: String = java.time.ZonedDateTime.now(java.time.ZoneId.of("Europe/Berlin"))
+                                                                    ^ Unresolved reference: time
+
+  Line 10:     .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
+                            ^ Unresolved reference: time
+
+3 errors
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 13s
