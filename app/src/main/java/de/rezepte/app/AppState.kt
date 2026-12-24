@@ -54,4 +54,19 @@ object AppState {
         commit(if (isCategory) db.copy(categories = Merge.items(db.categories, listOf(gone)))
         else db.copy(methods = Merge.items(db.methods, listOf(gone))))
     }
+
+    /** Übernimmt geprüfte Rezepte aus einer KI-Antwort in einem Schritt. */
+    fun importDrafts(drafts: List<Draft>) {
+        var cur = db
+        val t = now()
+        for (d in drafts) {
+            val (r, cats, meths) = AiImport.resolve(cur, d)
+            cur = cur.copy(
+                categories = Merge.items(cur.categories, cats.map { it.copy(updatedAt = t) }),
+                methods = Merge.items(cur.methods, meths.map { it.copy(updatedAt = t) }),
+                recipes = Merge.items(cur.recipes, listOf(r.copy(updatedAt = t)))
+            )
+        }
+        commit(cur)
+    }
 }

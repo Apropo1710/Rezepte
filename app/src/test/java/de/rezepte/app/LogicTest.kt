@@ -69,4 +69,33 @@ class LogicTest {
         assertEquals(2, r.ingredients.size); assertEquals(1, r.steps.size)
         assertNotNull(r.title)
     }
+
+    @Test fun kiAntwortMitTextDrumherum() {
+        val antwort = """Klar, hier sind deine Rezepte:
+```json
+{"recipes":[
+ {"title":"Lachs vom Grill","categories":["Fisch"],"methods":["grill","Räuchern"],"minutes":30,"tempC":180,"portions":2,
+  "ingredients":[{"amount":2,"unit":"Filets","name":"Lachs"},{"amount":null,"unit":"","name":"Salz"},"1 EL Öl"],"steps":["Grill heizen.","Lachs grillen."],"note":"mit {Zitrone}"},
+ {"title":"Salat","ingredients":[],"steps":[]}
+]}
+```
+Guten Appetit!"""
+        val d = AiImport.parse(antwort)
+        assertEquals(2, d.size)
+        assertEquals("Lachs vom Grill", d[0].recipe.title)
+        assertEquals(3, d[0].recipe.ingredients.size)
+        assertEquals(Ingredient(1.0, "EL", "Öl"), d[0].recipe.ingredients[2])
+        assertEquals("mit {Zitrone}", d[0].recipe.note)
+        val db = Defaults.db().copy(recipes = listOf(Recipe(id = "q", title = "salat")))
+        assertTrue(AiImport.isDuplicate(db, d[1])); assertTrue(!AiImport.isDuplicate(db, d[0]))
+        val (r, nc, nm) = AiImport.resolve(db, d[0])
+        assertEquals(listOf("c_fisch"), r.categoryIds)
+        assertEquals("m_grill", r.methodIds[0]); assertEquals(1, nm.size); assertEquals("Räuchern", nm[0].name); assertEquals(0, nc.size)
+    }
+
+    @Test fun kiAntwortOhneJson() {
+        assertTrue(AiImport.parse("Hier ist leider kein Rezept.").isEmpty())
+        assertEquals(1, AiImport.parse("""[{"title":"A"}]""").size)
+        assertTrue(AiImport.parse(AiImport.prompt(Defaults.db())).isEmpty())
+    }
 }

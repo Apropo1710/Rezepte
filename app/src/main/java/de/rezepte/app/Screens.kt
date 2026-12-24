@@ -119,11 +119,16 @@ fun ImportDialog(initial: String, onClose: () -> Unit) {
     var text by remember { mutableStateOf(initial) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var drafts by remember { mutableStateOf<List<Draft>?>(null) }
+    var copied by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     fun openEditor(r: Recipe) { onClose(); Nav.screen = Screen.Edit(r) }
     fun run() {
         val t = text.trim()
         if (t.isEmpty()) { error = "Bitte Link oder Text einfügen."; return }
+        val ai = AiImport.parse(t)
+        if (ai.isNotEmpty()) { drafts = ai; return }
         if (Importer.looksLikeUrl(t)) {
             busy = true; error = null
             scope.launch {
@@ -133,18 +138,57 @@ fun ImportDialog(initial: String, onClose: () -> Unit) {
             }
         } else openEditor(TextImport.parse(t))
     }
+    drafts?.let { list -> PreviewDialog(list, onBack = { drafts = null }, onDone = onClose); return }
     Dialog(onDismissRequest = onClose) {
-        Column(Modifier.background(Bg, RoundedCornerShape(24.dp)).padding(18.dp)) {
+        Column(Modifier.background(Bg, RoundedCornerShape(24.dp)).padding(18.dp).verticalScroll(rememberScrollState())) {
             Text("Rezept hinzufügen", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("Link einer Rezeptseite oder Rezepttext einfügen. Auch diktieren geht: Tippe auf das Mikrofon deiner Tastatur.",
+            Text("Füge einen Link, einen Rezepttext oder die Antwort einer KI-App ein. Diktieren geht mit dem Mikrofon deiner Tastatur.",
                 color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
             OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 260.dp),
                 placeholder = { Text("https://… oder Text") })
             error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
             BigButton(if (busy) "Lade …" else "Weiter") { if (!busy) run() }
+            BigButton(if (copied) "Kopiert. Jetzt in ChatGPT oder Claude einfügen" else "Anweisung für KI-App kopieren", secondary = true) {
+                clipboard.setText(androidx.compose.ui.text.AnnotatedString(AiImport.prompt(AppState.db))); copied = true
+            }
+            Text("Gib der KI-App die Anweisung zusammen mit Link, Text oder Screenshot. Ihre Antwort fügst du hier ein oder teilst sie an diese App.",
+                color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
             BigButton("Leeres Rezept anlegen", secondary = true) { openEditor(Recipe(portions = 2)) }
             BigButton("Abbrechen", secondary = true) { onClose() }
+        }
+    }
+}
+
+@Composable
+fun PreviewDialog(drafts: List<Draft>, onBack: () -> Unit, onDone: () -> Unit) {
+    val db = AppState.db
+    val dup = drafts.map { AiImport.isDuplicate(db, it) }
+    var chosen by remember { mutableStateOf(drafts.indices.filter { !dup[it] }.toSet()) }
+    Dialog(onDismissRequest = onBack) {
+        Column(Modifier.background(Bg, RoundedCornerShape(24.dp)).padding(18.dp)) {
+            Text("${drafts.size} Rezept${if (drafts.size == 1) "" else "e"} gefunden", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Prüfe die Auswahl. Rezepte, die es schon gibt, sind abgewählt.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
+            LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                items(drafts.size) { i ->
+                    val d = drafts[i]
+                    RowCard(onClick = { chosen = if (i in chosen) chosen - i else chosen + i }) {
+                        Column(Modifier.weight(1f)) {
+                            Text(d.recipe.title, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                listOf("${d.recipe.ingredients.size} Zutaten", "${d.recipe.steps.size} Schritte") .plus(d.categories + d.methods).joinToString(" · "),
+                                color = Muted, fontSize = 12.sp
+                            )
+                            if (dup[i]) Text("Gibt es schon", color = Accent, fontSize = 12.sp)
+                        }
+                        Checkbox(checked = i in chosen, onCheckedChange = { chosen = if (it) chosen + i else chosen - i })
+                    }
+                }
+            }
+            BigButton("${chosen.size} übernehmen") {
+                if (chosen.isNotEmpty()) { AppState.importDrafts(drafts.filterIndexed { i, _ -> i in chosen }); onDone() }
+            }
+            BigButton("Zurück", secondary = true) { onBack() }
         }
     }
 }

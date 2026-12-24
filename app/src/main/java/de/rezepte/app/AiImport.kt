@@ -1,0 +1,129 @@
+package de.rezepte.app
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Ein Rezept aus einer KI-Antwort, noch mit Namen statt Ids. Wird in der Vorschau geprüft. */
+data class Draft(val recipe: Recipe, val categories: List<String>, val methods: List<String>)
+
+/**
+ * Brücke zu ChatGPT, Claude und Co.: Die App erzeugt eine Anweisung mit festem Format,
+ * die Antwort der KI kommt per Einfügen oder Teilen zurück. Es läuft keine KI in der App
+ * und es entstehen keine Kosten. Die Antwort darf Text drumherum haben und mehrere Rezepte enthalten.
+ */
+object AiImport {
+    fun prompt(db: Db): String {
+        val cats = db.live().categories.joinToString(", ") { it.name }
+        val meths = db.live().methods.joinToString(", ") { it.name }
+        return """
+Wandle das Rezept oder die Rezepte, die ich dir gleich gebe (Text, Link oder Screenshot), in dieses JSON-Format um.
+Antworte nur mit einem JSON-Codeblock und ohne weiteren Text. Mehrere Rezepte kommen in die Liste "recipes".
+
+{"recipes":[{
+  "title":"Name des Rezepts",
+  "categories":["..."],
+  "methods":["..."],
+  "minutes":0,
+  "tempC":0,
+  "portions":2,
+  "ingredients":[{"amount":2,"unit":"EL","name":"Öl"}],
+  "steps":["Erster Schritt.","Zweiter Schritt."],
+  "note":""
+}]}
+
+Regeln:
+- Alle Texte auf Deutsch, Mengen als Zahl (Brüche als Dezimalzahl, ohne Menge: null), Einheit kurz (g, ml, EL, TL, Stück, Prise).
+- minutes ist die Gesamtzeit in Minuten, tempC die wichtigste Temperatur in °C (0, wenn keine genannt ist). Nichts erfinden.
+- categories: wähle passende aus dieser Liste, bei Bedarf eine neue: $cats
+- methods (Zubereitung): wähle passende aus dieser Liste, bei Bedarf eine neue: $meths
+- Jeder Schritt ein eigener Eintrag, ohne Nummerierung.
+""".trim()
+    }
+
+    /** Findet alle Rezepte in der Antwort. Leere Liste, wenn keine JSON-Struktur mit Rezepten gefunden wurde. */
+    fun parse(text: String): List<Draft> {
+        for (candidate in candidates(text)) {
+            val any = runCatching { if (candidate.startsWith("[")) JSONArray(candidate) else JSONObject(candidate) }.getOrNull() ?: continue
+            val arr = when (any) {
+                is JSONArray -> any
+                is JSONObject -> any.optJSONArray("recipes") ?: any.optJSONArray("rezepte") ?: if (any.has("title")) JSONArray().put(any) else null
+                else -> null
+            } ?: continue
+            val out = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::draft) }
+            if (out.isNotEmpty()) return out
+        }
+        return emptyList()
+    }
+
+    private fun draft(o: JSONObject): Draft? {
+        val title = (o.optString("title").ifBlank { o.optString("titel") }).trim()
+        if (title.isEmpty() || title == "Name des Rezepts") return null
+        val ings = o.optJSONArray("ingredients") ?: o.optJSONArray("zutaten")
+        val ingredients = if (ings == null) emptyList() else (0 until ings.length()).mapNotNull { i ->
+            when (val e = ings.opt(i)) {
+                is JSONObject -> Ingredient(
+                    if (e.isNull("amount") || !e.has("amount")) null else e.optString("amount").replace(',', '.').toDoubleOrNull(),
+                    e.optString("unit").trim(), e.optString("name").trim()
+                ).takeIf { it.name.isNotEmpty() }
+                is String -> SchemaOrg.parseIngredient(e).takeIf { it.name.isNotBlank() }
+                else -> null
+            }
+        }
+        val steps = strings(o.optJSONArray("steps") ?: o.optJSONArray("schritte"))
+        val r = Recipe(
+            title = title, ingredients = ingredients, steps = steps,
+            minutes = o.optInt("minutes"), tempC = o.optInt("tempC"),
+            portions = o.optInt("portions", 2).coerceAtLeast(1), note = o.optString("note").trim()
+        )
+        return Draft(r, strings(o.optJSONArray("categories") ?: o.optJSONArray("kategorien")), strings(o.optJSONArray("methods") ?: o.optJSONArray("zubereitung")))
+    }
+
+    private fun strings(a: JSONArray?): List<String> =
+        if (a == null) emptyList() else (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() }
+
+    /** Codeblöcke zuerst, danach jede ausgewogene {…}- oder […]-Stelle im Text. */
+    private fun candidates(text: String): List<String> {
+        val out = mutableListOf<String>()
+        Regex("```[a-zA-Z]*\\s*(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(text).forEach { out += it.groupValues[1].trim() }
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            if (c == '{' || c == '[') {
+                val end = balancedEnd(text, i)
+                if (end > i) { out += text.substring(i, end + 1); i = end + 1; continue }
+            }
+            i++
+        }
+        return out.distinct()
+    }
+
+    private fun balancedEnd(s: String, start: Int): Int {
+        var depth = 0; var inStr = false; var esc = false
+        for (i in start until s.length) {
+            val c = s[i]
+            if (inStr) { if (esc) esc = false else if (c == '\\') esc = true else if (c == '"') inStr = false; continue }
+            when (c) {
+                '"' -> inStr = true
+                '{', '[' -> depth++
+                '}', ']' -> { depth--; if (depth == 0) return i }
+            }
+        }
+        return -1
+    }
+
+    /** Ist schon ein Rezept mit gleichem Titel vorhanden? */
+    fun isDuplicate(db: Db, d: Draft) = db.recipes.any { !it.deleted && Search.norm(it.title.trim()) == Search.norm(d.recipe.title) }
+
+    /** Ordnet Namen den vorhandenen Einträgen zu und legt fehlende neu an. Gibt das fertige Rezept und die neuen Einträge zurück. */
+    fun resolve(db: Db, d: Draft): Triple<Recipe, List<Label>, List<Label>> {
+        val newCats = mutableListOf<Label>(); val newMeths = mutableListOf<Label>()
+        fun ids(names: List<String>, existing: List<Label>, fresh: MutableList<Label>, prefix: String): List<String> = names.map { n ->
+            val key = Search.norm(n)
+            (existing + fresh).firstOrNull { !it.deleted && Search.norm(it.name) == key }?.id
+                ?: Label(prefix + java.util.UUID.randomUUID(), n).also { fresh += it }.id
+        }.distinct()
+        val c = ids(d.categories, db.categories, newCats, "c_")
+        val m = ids(d.methods, db.methods, newMeths, "m_")
+        return Triple(d.recipe.copy(categoryIds = c, methodIds = m), newCats, newMeths)
+    }
+}
