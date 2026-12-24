@@ -80,9 +80,6 @@ fun HomeScreen() {
     var showImport by remember { mutableStateOf(false) }
     var showFilter by remember { mutableStateOf(false) }
     val list = Search.filter(db, f)
-    val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale
-    val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-    val cardHeight = (((screenW - 44) / 2f) * 3f / 4f + 112f * fs).dp
     val names = (db.categories + db.methods + db.meals).associate { it.id to it.name }
     val active = (f.mealIds + f.categoryIds + f.methodIds).mapNotNull { id -> names[id]?.let { id to it } }
     Box(Modifier.fillMaxSize()) {
@@ -90,6 +87,9 @@ fun HomeScreen() {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Rezepte", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 if (UpdateState.newer != null) AssistChip(onClick = { Nav.screen = Screen.Settings }, label = { Text("Update ${UpdateState.newer}", fontSize = 12.sp) })
+                IconButton(onClick = { AppState.changeListView(!AppState.listView) }) {
+                    Icon(if (AppState.listView) Icons.Default.GridView else Icons.Default.ViewList, if (AppState.listView) "Als Kacheln anzeigen" else "Als Liste anzeigen", tint = Muted)
+                }
                 if (Sync.connected) Text("● Sync", color = Color(0xFF7BD88F), fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp))
                 IconButton(onClick = { Nav.screen = Screen.Settings }) { Icon(Icons.Default.Settings, "Einstellungen", tint = Muted) }
             }
@@ -126,19 +126,14 @@ fun HomeScreen() {
                     color = Muted, modifier = Modifier.padding(top = 24.dp)
                 )
             }
-            LazyVerticalGrid(GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)) {
-                items(list, key = { it.id }) { r ->
-                    Column(Modifier.height(cardHeight).background(Card, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).clickable { Nav.screen = Screen.Detail(r.id) }) {
-                        RecipeImage(r, db, Modifier.fillMaxWidth().aspectRatio(4f / 3f), emojiSize = 42.sp, sample = 2)
-                        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                            Text((if (r.favorite) "♥ " else "") + r.title, fontWeight = FontWeight.SemiBold, minLines = 2, maxLines = 2,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            val meta = (r.mealIds.take(1) + r.methodIds.take(2)).mapNotNull { names[it] } + durText(r.minutes)
-                            Text(meta.filter { it.isNotBlank() }.joinToString(" · "), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp),
-                                maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        }
-                    }
+            if (AppState.listView) {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)) {
+                    items(list, key = { it.id }) { r -> RecipeRowItem(r, db, names) }
+                }
+            } else {
+                LazyVerticalGrid(GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)) {
+                    items(list, key = { it.id }) { r -> RecipeTile(r, db, names) }
                 }
             }
         }
@@ -149,6 +144,45 @@ fun HomeScreen() {
     }
     if (showImport) ImportDialog(initial = "", onClose = { showImport = false })
     if (showFilter) FilterSheet(f, list.size, onChange = { f = it }, onClose = { showFilter = false })
+}
+
+private fun metaLine(r: Recipe, names: Map<String, String>) =
+    (r.mealIds.take(1) + r.methodIds.take(1)).mapNotNull { names[it] }.joinToString(" · ")
+
+/** Flache Kachel: Foto im Format 16:9, darunter Titel (bis zu 2 Zeilen) und eine Zeile Mahlzeit und Zubereitung. Die Dauer steht auf dem Foto. */
+@Composable
+fun RecipeTile(r: Recipe, db: Db, names: Map<String, String>) {
+    Column(Modifier.background(Card, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).clickable { Nav.screen = Screen.Detail(r.id) }) {
+        Box {
+            RecipeImage(r, db, Modifier.fillMaxWidth().aspectRatio(16f / 9f), emojiSize = 34.sp, sample = 2)
+            if (r.minutes > 0) Text(
+                "⏱ " + durText(r.minutes), fontSize = 11.sp, color = TextC,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color(0xB3000000), RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+            Text((if (r.favorite) "♥ " else "") + r.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            val meta = metaLine(r, names)
+            if (meta.isNotBlank()) Text(meta, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Listenzeile: kleines Foto links, rechts Titel und Angaben. */
+@Composable
+fun RecipeRowItem(r: Recipe, db: Db, names: Map<String, String>) {
+    Row(
+        Modifier.fillMaxWidth().background(Card, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).clickable { Nav.screen = Screen.Detail(r.id) },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RecipeImage(r, db, Modifier.width(84.dp).aspectRatio(4f / 3f), emojiSize = 24.sp, sample = 4)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Text((if (r.favorite) "♥ " else "") + r.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            val meta = (listOf(metaLine(r, names), durText(r.minutes)).filter { it.isNotBlank() }).joinToString(" · ")
+            if (meta.isNotBlank()) Text(meta, color = Muted, fontSize = 13.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

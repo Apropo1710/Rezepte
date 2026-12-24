@@ -16,6 +16,15 @@ object AppState {
     var textScale by mutableStateOf(1f)
         private set
 
+    /** Startseite als Kacheln (false) oder als Liste (true), nur auf diesem Handy gespeichert. */
+    var listView by mutableStateOf(false)
+        private set
+
+    fun changeListView(v: Boolean) {
+        listView = v
+        ctx?.let { Store.putString(it, "home_list_view", v.toString()) }
+    }
+
     fun changeTextScale(v: Float) {
         textScale = v
         ctx?.let { Store.putString(it, "text_scale", v.toString()) }
@@ -27,6 +36,7 @@ object AppState {
         ctx = c.applicationContext
         db = Store.loadDb(c)
         textScale = Store.getString(c, "text_scale", "1.0").toFloatOrNull()?.coerceIn(1f, 1.6f) ?: 1f
+        listView = Store.getString(c, "home_list_view", "false") == "true"
         Photos.cleanup(c, db)
         restartSync()
     }
