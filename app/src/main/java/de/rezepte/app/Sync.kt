@@ -14,8 +14,10 @@ import org.json.JSONObject
  * Zusammengeführt wird pro Rezept (siehe Merge): Änderungen auf zwei Handys überschreiben sich nicht gegenseitig.
  */
 object Sync {
-    const val DB_ID = "0_userdata.0.Rezepte.db"
-    const val DEFAULT_URL = ""
+    const val ROOT = "0_userdata.0.Rezepte"
+    const val DB_ID = "$ROOT.db"
+    /** Heimnetz-Adresse des ioBroker, wie in Wendepunkt. Eine in den Einstellungen gespeicherte Adresse hat Vorrang. */
+    const val DEFAULT_URL = "ws://192.168.178.54:8084"
     private const val PHOTO_PREFIX = "$ROOT.photo_"
     private const val PHOTO_PATTERN = "$ROOT.photo_*"
 
@@ -31,7 +33,7 @@ object Sync {
     private var appCtx: Context? = null
     private val inFlight = mutableSetOf<String>()
 
-    fun enabled(c: Context) = Store.getBool(c, "sync_on", false)
+    fun enabled(c: Context) = Store.getBool(c, "sync_on", true)
     fun url(c: Context) = Store.getString(c, "iobroker_url", DEFAULT_URL)
 
     /** Macht aus `192.168.0.10`, `host:8084` oder `ws://host:8084` eine ws-URL. */
