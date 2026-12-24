@@ -44,6 +44,20 @@ object Sync {
     private var local: () -> Db = { Defaults.db() }
     private var apply: (Db) -> Unit = {}
     private var appCtx: Context? = null
+
+    /**
+     * Erst wenn der Stand des ioBroker einmal gelesen und eingemischt wurde (oder der Datenpunkt nachweislich leer ist),
+     * darf geschrieben werden. So überschreibt eine leere Neuinstallation nie vorhandene Rezepte,
+     * auch nicht, wenn das Lesen fehlschlägt oder die Daten nicht lesbar sind.
+     */
+    private var synced = false
+
+    private sealed class Read {
+        object Empty : Read()
+        data class Ok(val db: Db) : Read()
+        object Unreadable : Read()
+        data class Failed(val why: String) : Read()
+    }
     private val inFlight = mutableSetOf<String>()
 
     fun enabled(c: Context) = Store.getBool(c, "sync_on", true)
@@ -64,6 +78,7 @@ object Sync {
     fun start(c: Context, current: () -> Db, onMerged: (Db) -> Unit) {
         stop()
         error = null
+        synced = false
         local = current; apply = onMerged; appCtx = c.applicationContext; inFlight.clear()
         if (!enabled(c)) { status = "Aus"; return }
         val url = url(c)
@@ -72,7 +87,7 @@ object Sync {
         val s = IoBrokerSocket(url)
         socket = s
         s.on("connect") { main.post { onConnected() } }
-        s.on("disconnect") { main.post { connected = false; status = "Verbindung getrennt, versuche erneut …" } }
+        s.on("disconnect") { main.post { connected = false; synced = false; status = "Verbindung getrennt, versuche erneut …" } }
         s.on("connect_error") { a -> main.post { connected = false; error = friendly(a.firstOrNull()?.toString() ?: "unbekannt"); status = "Keine Verbindung" } }
         s.on("stateChange") { a ->
             val id = a.getOrNull(0) as? String ?: return@on
@@ -105,6 +120,7 @@ object Sync {
 
     /** Fremden Stand einmischen. Nur wenn sich lokal etwas ändert, wird übernommen; nur wenn der Server etwas Neues braucht, wird geschrieben. */
     private fun mergeIn(remote: Db) {
+        synced = true
         val mine = local()
         val merged = Merge.prune(Merge.db(mine, remote), System.currentTimeMillis())
         if (merged != Merge.db(mine, mine)) apply(merged)
@@ -113,38 +129,58 @@ object Sync {
     }
 
     private fun onConnected() {
-        connected = true
         error = null
         status = "Verbunden, gleiche ab …"
-        ensure { remote ->
-            if (remote == null) push(local()) else mergeIn(remote)
+        ensure { r ->
+            when (r) {
+                is Read.Empty -> { synced = true; connected = true; push(local()); status = "Verbunden und synchron" }
+                is Read.Ok -> { connected = true; mergeIn(r.db); status = "Verbunden und synchron" }
+                is Read.Unreadable -> {
+                    connected = false
+                    error = "Die Daten im ioBroker sind nicht lesbar. Zum Schutz wird nichts überschrieben, der Abgleich pausiert."
+                    return@ensure
+                }
+                is Read.Failed -> {
+                    connected = false
+                    error = "Lesen aus dem ioBroker fehlgeschlagen (${r.why}). Zum Schutz wird nichts überschrieben."
+                    return@ensure
+                }
+            }
             socket?.emit("subscribe", DB_ID)
             socket?.emit("subscribe", PHOTO_PATTERN)
             syncPhotos(local())
-            status = "Verbunden und synchron"
         }
     }
 
-    /** Liest den Datenpunkt; legt ihn an, falls es ihn noch nicht gibt. */
-    private fun ensure(done: (Db?) -> Unit) {
+    private fun errText(e: Any?): String? = if (e == null || e == JSONObject.NULL) null else e.toString()
+
+    /** Liest den Datenpunkt; legt ihn an, falls es ihn noch nicht gibt. Unterscheidet leer, lesbar, unlesbar und Fehler. */
+    private fun ensure(done: (Read) -> Unit) {
         val s = socket ?: return
         s.emit("getObject", DB_ID, IoBrokerAck { a ->
+            val objErr = errText(a.firstOrNull())
             val obj = a.getOrNull(1) as? JSONObject
             if (obj != null) {
                 s.emit("getState", DB_ID, IoBrokerAck { b ->
+                    val err = errText(b.firstOrNull())
                     val st = b.getOrNull(1) as? JSONObject
-                    main.post { done(parse(st?.opt("val"))) }
+                    val raw = st?.opt("val")
+                    val result = when {
+                        err != null -> Read.Failed(err)
+                        raw == null || raw == JSONObject.NULL || (raw is String && raw.isBlank()) -> Read.Empty
+                        else -> parse(raw)?.let { Read.Ok(it) } ?: Read.Unreadable
+                    }
+                    main.post { done(result) }
                 })
+            } else if (objErr != null && !objErr.contains("not exists", true) && !objErr.contains("not found", true)) {
+                main.post { done(Read.Failed(objErr)) }
             } else {
                 val def = JSONObject().put("type", "state")
                     .put("common", JSONObject().put("name", "Rezepte: Datenbank").put("type", "string").put("role", "json").put("read", true).put("write", true))
                     .put("native", JSONObject())
                 s.emit("setObject", DB_ID, def, IoBrokerAck { b ->
-                    val err = b.firstOrNull()
-                    main.post {
-                        if (err != null && err != JSONObject.NULL) status = "Datenpunkt $DB_ID konnte nicht angelegt werden: $err"
-                        done(null)
-                    }
+                    val err = errText(b.firstOrNull())
+                    main.post { done(if (err != null) Read.Failed("Datenpunkt konnte nicht angelegt werden: $err") else Read.Empty) }
                 })
             }
         })
@@ -197,6 +233,7 @@ object Sync {
 
     /** Nach jeder lokalen Änderung aufrufen. */
     fun push(db: Db) {
+        if (!synced) return
         val s = socket ?: return
         if (!s.connected()) return
         s.emit("setState", DB_ID, JSONObject().put("val", DbJson.toJson(db).toString()).put("ack", true), IoBrokerAck { a ->

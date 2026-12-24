@@ -125,14 +125,6 @@ Salz, Pfeffer</textarea>
     <div class="opt" data-sheet="Teilen"><span>📤</span><div>Aus anderer App teilen<small>Link oder Screenshot an die App senden</small></div></div>
   </div>
 
-  <div id="shop" class="screen">
-    <h1>Einkaufsliste</h1>
-    <div class="row"><span>☐ Entrecôte, 2 Stück</span><small style="color:var(--mu)">Grill-Abend</small></div>
-    <div class="row"><span>☐ Kartoffeln, 800 g</span><small style="color:var(--mu)">Ofenkartoffeln</small></div>
-    <div class="row"><span>☑ Öl</span><small style="color:var(--mu)">2 Rezepte</small></div>
-    <p style="color:var(--mu);font-size:13px;margin-top:12px">Zutaten aus Rezepten lassen sich mit einem Tipp hier hinzufügen. Die Liste wird mit allen Handys synchronisiert.</p>
-  </div>
-
   <div id="settings" class="screen">
     <h1>Einstellungen</h1>
     <h2>Sync</h2>
@@ -149,7 +141,6 @@ Salz, Pfeffer</textarea>
   <button class="fab" id="fab" data-go="add">＋</button>
   <nav>
     <button data-go="home" class="on"><span>📖</span>Rezepte</button>
-    <button data-go="shop"><span>🛒</span>Einkauf</button>
     <button data-go="add"><span>➕</span>Neu</button>
     <button data-go="settings"><span>⚙️</span>Einstellungen</button>
   </nav>
@@ -225,10 +216,10 @@ function detail(){const r=cur,k=portions/r.p;
  <div class="row"><span>Portionen</span><div class="stepper"><button id="mi">−</button><b>${portions}</b><button id="pl">+</button></div></div>
  <h2>Zutaten</h2>${r.ing.map(i=>`<div class="ing"><b>${isNaN(parseFloat(i[0]))?i[0]:fmt(parseFloat(i[0])*k)} ${i[1]}</b><span>${i[2]}</span></div>`).join('')}
  <h2>Zubereitung</h2>${r.st.map((s,n)=>stepHtml(s,n,false)).join('')}
- <button class="btn" id="go">▶ Kochmodus starten</button><button class="btn s" data-go="edit">✎ Bearbeiten</button><button class="btn s" id="toShop">🛒 Zutaten auf Einkaufsliste</button>`;
+ <button class="btn" id="go">▶ Kochmodus starten</button><button class="btn s" data-go="edit">✎ Bearbeiten</button>`;
  $('#mi').onclick=()=>{portions=Math.max(1,portions-1);detail()};$('#pl').onclick=()=>{portions++;detail()};
  $('#go').onclick=()=>{$('#kochen').innerHTML=`<button class="back" id="kx">✕ Beenden</button><h1>${r.t}</h1><p style="color:var(--mu);margin-bottom:16px">Display bleibt an</p>${r.st.map((s,n)=>stepHtml(s,n,true)).join('')}`;$('#kochen').classList.add('on');$('#kx').onclick=()=>$('#kochen').classList.remove('on')};
- $('#toShop').onclick=()=>toast('Zutaten hinzugefügt');bind()}
+ bind()}
 function show(id){$$('.screen').forEach(s=>s.classList.toggle('on',s.id===id));
  $$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));$('#fab').style.display=id==='home'?'block':'none'}
 function bind(){$$('[data-go]').forEach(b=>b.onclick=()=>{show(b.dataset.go)})}

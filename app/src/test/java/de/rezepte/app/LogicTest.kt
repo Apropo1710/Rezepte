@@ -168,4 +168,11 @@ Guten Appetit!"""
         assertEquals(2, r.ingredients.size)
         assertEquals("Bacon (Frühstücksspeck, ca. 250 g)", r.ingredients[1].name)
     }
+
+    @Test fun mengeUndNameInGetrenntenZeilen() {
+        val r = TextImport.parse("Bacon Bomb\nZutaten\n200 g Schmand\n25 Scheiben\nBacon (Frühstücksspeck, ca. 250 g)\n1 Prise\nPfeffer\nZubereitung\nMischen.")
+        assertEquals(3, r.ingredients.size)
+        assertEquals(Ingredient(25.0, "Scheiben", "Bacon (Frühstücksspeck, ca. 250 g)"), r.ingredients[1])
+        assertEquals(Ingredient(1.0, "Prise", "Pfeffer"), r.ingredients[2])
+    }
 }

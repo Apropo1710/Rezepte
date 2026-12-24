@@ -105,6 +105,23 @@ object SchemaOrg {
     )
 
     /**
+     * Beim Kopieren aus Tabellen stehen Menge und Name oft in getrennten Zeilen ("25 Scheiben" und darunter "Bacon").
+     * Eine Zeile, die nur aus Menge und Einheit besteht, wird mit der nächsten Zeile verbunden.
+     */
+    fun mergeAmountOnly(lines: List<String>): List<String> {
+        val out = mutableListOf<String>()
+        var i = 0
+        while (i < lines.size) {
+            val l = lines[i].trim()
+            val i2 = parseIngredient(l)
+            if (i2.amount != null && i2.name.isBlank() && i + 1 < lines.size && parseIngredient(lines[i + 1].trim()).amount == null) {
+                out += "$l ${lines[i + 1].trim()}"; i += 2
+            } else { out += l; i++ }
+        }
+        return out
+    }
+
+    /**
      * Setzt Zutaten wieder zusammen, die eine Quelle mitten in einer Klammer getrennt hat, etwa
      * "25 Scheibe Bacon (Frühstücksspeck" und "ca. 250 g)". Solange eine Klammer offen ist, wird die
      * nächste Zeile angehängt. Sonst bleibt jede Zeile für sich.

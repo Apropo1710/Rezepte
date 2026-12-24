@@ -523,6 +523,13 @@ fun SettingsScreen() {
         Spacer(Modifier.height(10.dp))
         when {
             !on -> Text("Sync ist aus. Die Rezepte bleiben nur auf diesem Handy.", color = Muted)
+            Sync.error != null -> Row(
+                Modifier.fillMaxWidth().background(Color(0xFF3A1A18), RoundedCornerShape(14.dp)).padding(14.dp), verticalAlignment = Alignment.Top
+            ) {
+                Icon(Icons.Default.Error, null, tint = Color(0xFFFF8A80))
+                Spacer(Modifier.width(10.dp))
+                Text(Sync.error ?: "", color = Color(0xFFFF8A80))
+            }
             Sync.connected -> Row(
                 Modifier.fillMaxWidth().background(Color(0xFF163322), RoundedCornerShape(14.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically
             ) {
@@ -532,13 +539,6 @@ fun SettingsScreen() {
                     Text("Verbunden", color = Color(0xFF7BD88F), fontWeight = FontWeight.Bold)
                     Text("Adresse gespeichert, Rezepte werden abgeglichen.", color = Muted, fontSize = 12.sp)
                 }
-            }
-            Sync.error != null -> Row(
-                Modifier.fillMaxWidth().background(Color(0xFF3A1A18), RoundedCornerShape(14.dp)).padding(14.dp), verticalAlignment = Alignment.Top
-            ) {
-                Icon(Icons.Default.Error, null, tint = Color(0xFFFF8A80))
-                Spacer(Modifier.width(10.dp))
-                Text(Sync.error ?: "", color = Color(0xFFFF8A80))
             }
             else -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
