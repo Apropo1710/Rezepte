@@ -4,6 +4,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Jeder Build bei GitHub bekommt eine fortlaufende Nummer; lokal ist sie 0.
+val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+val buildTime: String = java.time.ZonedDateTime.now(java.time.ZoneId.of("Europe/Berlin"))
+    .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
+
 android {
     namespace = "de.rezepte.app"
     compileSdk = 35
@@ -12,8 +17,9 @@ android {
         applicationId = "de.rezepte.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 1 + runNumber
+        versionName = "0.1.$runNumber"
+        buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
     }
 
     signingConfigs {

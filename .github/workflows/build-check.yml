@@ -45,12 +45,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Rezepte-Test.apk
+          VERSION="0.1.${GITHUB_RUN_NUMBER}"
+          BUILD_TIME=$(TZ=Europe/Berlin date +'%d.%m.%Y %H:%M')
+          FILE="Rezepte-Test-v${VERSION}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$FILE"
           git tag -f testversion "$GITHUB_SHA"
           git push origin refs/tags/testversion --force
           gh release view testversion >/dev/null 2>&1 || gh release create testversion --prerelease --title "Rezepte Testversion" --notes "Testversion"
-          gh release edit testversion --prerelease --title "Rezepte Testversion" --notes "Automatisch gebaute Testversion (Debug). Quellstand: $GITHUB_SHA. Zum Installieren die Datei Rezepte-Test.apk laden."
-          gh release upload testversion Rezepte-Test.apk --clobber
+          for old in $(gh release view testversion --json assets --jq '.assets[].name'); do gh release delete-asset testversion "$old" -y; done
+          gh release upload testversion "$FILE"
+          gh release edit testversion --prerelease --title "Rezepte Testversion v${VERSION}" --notes "Neueste Testversion: v${VERSION}, gebaut am ${BUILD_TIME}. Datei: ${FILE}. Die Versionsnummer steht auch in der App unter Einstellungen, Über die App. Quellstand: ${GITHUB_SHA}."
       - name: Protokoll bei Fehler ablegen
         if: failure()
         run: |

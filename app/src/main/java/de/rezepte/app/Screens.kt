@@ -562,6 +562,13 @@ fun SettingsScreen() {
         Text("Gilt für die ganze App außer dem Kochmodus und nur auf diesem Handy. Die Schriftgröße des Handys wird zusätzlich berücksichtigt.", color = Muted, fontSize = 13.sp)
         SectionHead("Verwalten")
         RowCard(onClick = { Nav.screen = Screen.Labels }) { Text("Mahlzeiten, Kategorien, Zubereitung"); Text("›") }
+        SectionHead("Über die App")
+        RowCard {
+            Column {
+                Text("Version ${BuildConfig.VERSION_NAME}", fontWeight = FontWeight.SemiBold)
+                Text("Gebaut am ${BuildConfig.BUILD_TIME}", color = Muted, fontSize = 13.sp)
+            }
+        }
     }
 }
 
