@@ -20,6 +20,15 @@ object AppState {
     var listView by mutableStateOf(false)
         private set
 
+    /** Gewählte Sortierung der Startseite, nur auf diesem Handy gespeichert. */
+    var sortBy by mutableStateOf(SortBy.TITLE)
+        private set
+
+    fun changeSort(v: SortBy) {
+        sortBy = v
+        ctx?.let { Store.putString(it, "home_sort", v.name) }
+    }
+
     fun changeListView(v: Boolean) {
         listView = v
         ctx?.let { Store.putString(it, "home_list_view", v.toString()) }
@@ -38,6 +47,7 @@ object AppState {
         db = Store.loadDb(c)
         textScale = Store.getString(c, "text_scale", "1.0").toFloatOrNull()?.coerceIn(1f, 1.6f) ?: 1f
         listView = Store.getString(c, "home_list_view", "false") == "true"
+        sortBy = SortBy.values().firstOrNull { it.name == Store.getString(c, "home_sort") } ?: SortBy.TITLE
         Photos.cleanup(c, db)
         restartSync()
     }

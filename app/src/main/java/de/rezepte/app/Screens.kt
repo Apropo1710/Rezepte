@@ -77,7 +77,8 @@ fun ShareHandler() {
 @Composable
 fun HomeScreen() {
     val db = AppState.db
-    var f by remember { mutableStateOf(Filters()) }
+    var f by remember { mutableStateOf(Filters(sort = AppState.sortBy)) }
+    var showSort by remember { mutableStateOf(false) }
     var showImport by rememberSaveable { mutableStateOf(false) }
     var showFilter by remember { mutableStateOf(false) }
     val list = Search.filter(db, f)
@@ -86,12 +87,23 @@ fun HomeScreen() {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Rezepte", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("Rezepte", fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
                 if (UpdateState.newer != null) AssistChip(onClick = { Nav.screen = Screen.Settings }, label = { Text("Update ${UpdateState.newer}", fontSize = 12.sp) })
+                Box {
+                    IconButton(onClick = { showSort = true }) { Icon(Icons.Default.SwapVert, "Sortieren", tint = Muted) }
+                    DropdownMenu(expanded = showSort, onDismissRequest = { showSort = false }) {
+                        SortBy.values().forEach { o ->
+                            DropdownMenuItem(
+                                text = { Text((if (f.sort == o) "✓  " else "     ") + o.label + if (o == SortBy.TITLE) " (A bis Z)" else "") },
+                                onClick = { f = f.copy(sort = o); AppState.changeSort(o); showSort = false }
+                            )
+                        }
+                    }
+                }
                 IconButton(onClick = { AppState.changeListView(!AppState.listView) }) {
                     Icon(if (AppState.listView) Icons.Default.GridView else Icons.Default.ViewList, if (AppState.listView) "Als Kacheln anzeigen" else "Als Liste anzeigen", tint = Muted)
                 }
-                if (Sync.connected) Text("● Sync", color = Color(0xFF7BD88F), fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp))
+                if (Sync.connected) Text("●", color = Color(0xFF7BD88F), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 2.dp))
                 IconButton(onClick = { Nav.screen = Screen.Settings }) { Icon(Icons.Default.Settings, "Einstellungen", tint = Muted) }
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -148,7 +160,7 @@ fun HomeScreen() {
         ) { Icon(Icons.Default.Add, "Rezept hinzufügen") }
     }
     if (showImport) ImportDialog(initial = "", onClose = { showImport = false })
-    if (showFilter) FilterSheet(f, list.size, onChange = { f = it }, onClose = { showFilter = false })
+    if (showFilter) FilterSheet(f, list.size, onChange = { if (it.sort != f.sort) AppState.changeSort(it.sort); f = it }, onClose = { showFilter = false })
 }
 
 private fun metaLine(r: Recipe, names: Map<String, String>) =
