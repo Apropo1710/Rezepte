@@ -17,6 +17,14 @@ android {
     }
 
     signingConfigs {
+        // Fester Testschlüssel, absichtlich im Git: gilt nur für die Testversion (.debug), damit sich neue Testversionen
+        // über die alte installieren lassen. Die Hauptversion wird nie damit signiert.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         // Der private Schlüssel liegt nie im Git: CI liest ihn aus den REZEPTE_*-Secrets nach RUNNER_TEMP.
         create("release") {
             storeFile = file(System.getenv("REZEPTE_KEYSTORE_PATH") ?: "release.keystore")
