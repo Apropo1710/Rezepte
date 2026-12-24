@@ -197,6 +197,10 @@ fun ImportDialog(initial: String, onClose: () -> Unit, initialImages: List<andro
     val ctx = LocalContext.current
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     fun openEditor(r: Recipe) { onClose(); Nav.screen = Screen.Edit(r) }
+    /** Ein neues Rezept geht direkt in den Editor zur Prüfung, mehrere oder bekannte erst in die Auswahl. */
+    fun showDrafts(ai: List<Draft>) {
+        if (ai.size == 1 && !AiImport.isDuplicate(AppState.db, ai[0])) openEditor(AppState.prepareDraft(ai[0])) else drafts = ai
+    }
     var sent by remember { mutableStateOf(false) }
     var lastImages by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
     fun sendImages(uris: List<android.net.Uri>) {
@@ -223,14 +227,14 @@ fun ImportDialog(initial: String, onClose: () -> Unit, initialImages: List<andro
     fun pasteAnswer() {
         val t = clipboard.getText()?.text?.trim().orEmpty()
         val ai = if (t.isEmpty()) emptyList() else AiImport.parse(t)
-        if (ai.isNotEmpty()) { error = null; drafts = ai }
+        if (ai.isNotEmpty()) { error = null; showDrafts(ai) }
         else error = "In der Zwischenablage ist keine Rezept-Antwort. Kopiere zuerst die Antwort der KI-App (Kopieren-Symbol unter ihrer Antwort) und tippe dann nochmal hier."
     }
     fun run() {
         val t = text.trim()
         if (t.isEmpty()) { error = "Bitte Link oder Text einfügen."; return }
         val ai = AiImport.parse(t)
-        if (ai.isNotEmpty()) { drafts = ai; return }
+        if (ai.isNotEmpty()) { showDrafts(ai); return }
         if (Importer.looksLikeUrl(t)) {
             busy = true; error = null
             scope.launch {
@@ -240,8 +244,8 @@ fun ImportDialog(initial: String, onClose: () -> Unit, initialImages: List<andro
             }
         } else openEditor(TextImport.parse(t))
     }
-    drafts?.let { list -> PreviewDialog(list, onBack = { drafts = null }, onDone = onClose); return }
-    Dialog(onDismissRequest = onClose) {
+    drafts?.let { list -> PreviewDialog(list, onBack = { drafts = null }, onDone = onClose, onOpen = { r -> onClose(); Nav.screen = Screen.Edit(r) }); return }
+    Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false)) {
         Column(Modifier.background(Bg, RoundedCornerShape(24.dp)).padding(18.dp).verticalScroll(rememberScrollState())) {
             Text("Rezept hinzufügen", fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text("So geht es am schnellsten: Bilder an eine KI-App wie ChatGPT oder Claude senden, ihre Antwort kopieren und hier einfügen.",
@@ -267,8 +271,10 @@ fun ImportDialog(initial: String, onClose: () -> Unit, initialImages: List<andro
             BigButton("📋 Antwort einfügen") { pasteAnswer() }
             error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
             Text("Oder Link beziehungsweise Rezepttext:", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
-            OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp, max = 220.dp),
-                placeholder = { Text("https://… oder Text") })
+            OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
+                placeholder = { Text("https://… oder Text") },
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Send),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { if (!busy) run() }))
             BigButton("Weiter", secondary = true) { if (!busy) run() }
             BigButton(if (copied) "Kopiert. Jetzt in ChatGPT oder Claude einfügen" else "Nur die Anweisung kopieren", secondary = true) {
                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(AiImport.prompt(AppState.db))); copied = true
@@ -280,19 +286,19 @@ fun ImportDialog(initial: String, onClose: () -> Unit, initialImages: List<andro
 }
 
 @Composable
-fun PreviewDialog(drafts: List<Draft>, onBack: () -> Unit, onDone: () -> Unit) {
+fun PreviewDialog(drafts: List<Draft>, onBack: () -> Unit, onDone: () -> Unit, onOpen: (Recipe) -> Unit) {
     val db = AppState.db
     val ctx = LocalContext.current
     val dup = drafts.map { AiImport.isDuplicate(db, it) }
     var chosen by remember { mutableStateOf(drafts.indices.filter { !dup[it] }.toSet()) }
-    Dialog(onDismissRequest = onBack) {
+    Dialog(onDismissRequest = onBack, properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false)) {
         Column(Modifier.background(Bg, RoundedCornerShape(24.dp)).padding(18.dp)) {
             Text("${drafts.size} Rezept${if (drafts.size == 1) "" else "e"} gefunden", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("Prüfe die Auswahl. Rezepte, die es schon gibt, sind abgewählt.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
+            Text("Tippe auf ein Rezept, um es zu prüfen und zu speichern. Oder wähle aus und übernimm alle ohne Prüfung. Rezepte, die es schon gibt, sind abgewählt.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
             LazyColumn(Modifier.heightIn(max = 380.dp)) {
                 items(drafts.size) { i ->
                     val d = drafts[i]
-                    RowCard(onClick = { chosen = if (i in chosen) chosen - i else chosen + i }) {
+                    RowCard(onClick = { onOpen(AppState.prepareDraft(d)) }) {
                         Column(Modifier.weight(1f)) {
                             Text(d.recipe.title, fontWeight = FontWeight.SemiBold)
                             Text(
@@ -305,7 +311,7 @@ fun PreviewDialog(drafts: List<Draft>, onBack: () -> Unit, onDone: () -> Unit) {
                     }
                 }
             }
-            BigButton("${chosen.size} übernehmen") {
+            BigButton("${chosen.size} ausgewählte ohne Prüfung übernehmen", secondary = true) {
                 if (chosen.isNotEmpty()) { AppState.importDrafts(drafts.filterIndexed { i, _ -> i in chosen })
                     android.widget.Toast.makeText(ctx, "${chosen.size} Rezept(e) übernommen", android.widget.Toast.LENGTH_SHORT).show(); onDone() }
             }

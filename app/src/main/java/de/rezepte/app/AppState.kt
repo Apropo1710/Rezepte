@@ -67,6 +67,20 @@ object AppState {
 
     fun deleteLabel(kind: LabelKind, l: Label) = commit(withLabel(kind, l.copy(deleted = true, updatedAt = now())))
 
+    /** Legt fehlende Kategorien, Zubereitungen und Mahlzeiten an und gibt das Rezept zur Prüfung im Editor zurück. Das Rezept selbst wird erst beim Speichern angelegt. */
+    fun prepareDraft(d: Draft): Recipe {
+        val x = AiImport.resolve(db, d)
+        val t = now()
+        if (x.newCategories.isNotEmpty() || x.newMethods.isNotEmpty() || x.newMeals.isNotEmpty()) {
+            commit(db.copy(
+                categories = Merge.items(db.categories, x.newCategories.map { it.copy(updatedAt = t) }),
+                methods = Merge.items(db.methods, x.newMethods.map { it.copy(updatedAt = t) }),
+                meals = Merge.items(db.meals, x.newMeals.map { it.copy(updatedAt = t) })
+            ))
+        }
+        return x.recipe
+    }
+
     /** Übernimmt geprüfte Rezepte aus einer KI-Antwort in einem Schritt. */
     fun importDrafts(drafts: List<Draft>) {
         var cur = db
