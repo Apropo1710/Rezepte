@@ -553,6 +553,13 @@ fun EditScreen(draft: Recipe) {
             }, modifier = Modifier.weight(1f)) { Text("Galerie") }
             if (photo.isNotBlank()) OutlinedButton(onClick = { photo = "" }, modifier = Modifier.weight(1f)) { Text("Entfernen") }
         }
+        OutlinedButton(onClick = {
+            val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val clip = cm.primaryClip
+            val uri = (0 until (clip?.itemCount ?: 0)).firstNotNullOfOrNull { clip?.getItemAt(it)?.uri }
+            if (uri == null) { photoError = true; android.widget.Toast.makeText(ctx, "In der Zwischenablage ist kein Bild. Kopiere zuerst ein Bild, zum Beispiel mit langem Tippen darauf.", android.widget.Toast.LENGTH_LONG).show() }
+            else takeFrom { Photos.fromUri(ctx, uri) }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Bild aus Zwischenablage einfügen") }
         if (photoError) Text("Das Bild konnte nicht gelesen werden.", color = Color(0xFFFF8A80), fontSize = 13.sp)
         Text("Fotos werden automatisch mittig im Format 4:3 zugeschnitten und verkleinert.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
         OutlinedTextField(title, { title = it }, label = { Text("Titel") }, modifier = Modifier.fillMaxWidth())
