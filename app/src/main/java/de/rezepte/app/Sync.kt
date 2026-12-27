@@ -192,7 +192,7 @@ object Sync {
         val s = socket ?: return
         if (!s.connected()) return
         val pushed = Store.getStringSet(c, "photos_pushed")
-        for (id in db.recipes.filter { !it.deleted && it.photo.isNotBlank() }.map { it.photo }.toSet()) {
+        for (id in db.recipes.filter { !it.deleted }.flatMap { it.allPhotoIds }.toSet()) {
             if (id in inFlight) continue
             val stateId = PHOTO_PREFIX + id
             if (Photos.has(c, id)) {
@@ -227,7 +227,7 @@ object Sync {
     private fun receivePhoto(id: String, b64: String) {
         val c = appCtx ?: return
         if (b64.isBlank() || Photos.has(c, id)) return
-        if (local().recipes.none { !it.deleted && it.photo == id }) return
+        if (local().recipes.none { !it.deleted && id in it.allPhotoIds }) return
         if (Photos.saveBase64(c, id, b64)) Store.addToStringSet(c, "photos_pushed", id)
     }
 

@@ -146,6 +146,17 @@ fun RowCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, conten
     )
 }
 
+/** Ein einzelnes Foto nach Id, ohne Foto eine graue Fläche. */
+@Composable
+fun PhotoImage(id: String, modifier: Modifier, sample: Int = 1, fit: Boolean = false) {
+    val c = androidx.compose.ui.platform.LocalContext.current
+    val v = Photos.version
+    val bmp = remember(id, v, sample) { Photos.bitmap(c, id, sample) }
+    if (bmp != null) androidx.compose.foundation.Image(bmp, null, modifier,
+        contentScale = if (fit) androidx.compose.ui.layout.ContentScale.Fit else androidx.compose.ui.layout.ContentScale.Crop)
+    else Box(modifier.background(Card2))
+}
+
 /** Foto des Rezepts im Format 4:3, ohne Foto ein Symbol auf Farbfläche. */
 @Composable
 fun RecipeImage(r: Recipe, db: Db, modifier: Modifier, emojiSize: androidx.compose.ui.unit.TextUnit, sample: Int = 1) {

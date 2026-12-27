@@ -70,11 +70,16 @@ data class Recipe(
     val favorite: Boolean = false,
     val note: String = "",
     val source: String = "",
-    /** Id des Fotos (siehe Photos), leer ohne Foto. */
+    /** Id des Titelbilds (siehe Photos), leer ohne Foto. Ältere App-Versionen kennen nur dieses Bild. */
     val photo: String = "",
+    /** Weitere Bilder, die in der Rezeptansicht gezeigt werden. Das Titelbild steht nicht doppelt hier. */
+    val photos: List<String> = emptyList(),
     override val updatedAt: Long = 0,
     override val deleted: Boolean = false
-) : Syncable
+) : Syncable {
+    /** Titelbild zuerst, dann die weiteren Bilder. */
+    val allPhotoIds: List<String> get() = (listOf(photo) + photos).filter { it.isNotBlank() }.distinct()
+}
 
 data class Db(
     val recipes: List<Recipe> = emptyList(),
@@ -136,7 +141,7 @@ object DbJson {
                 .put("level", it.level).put("reverse", it.reverse)
         }))
         .put("minutes", r.minutes).put("tempC", r.tempC).put("portions", r.portions)
-        .put("favorite", r.favorite).put("note", r.note).put("source", r.source).put("photo", r.photo)
+        .put("favorite", r.favorite).put("note", r.note).put("source", r.source).put("photo", r.photo).put("photos", JSONArray(r.photos))
         .put("updatedAt", r.updatedAt).put("deleted", r.deleted)
 
     private fun recipe(o: JSONObject) = Recipe(
@@ -158,7 +163,7 @@ object DbJson {
             }
         },
         minutes = o.optInt("minutes"), tempC = o.optInt("tempC"), portions = o.optInt("portions", 2),
-        favorite = o.optBoolean("favorite"), note = o.optString("note"), source = o.optString("source"), photo = o.optString("photo"),
+        favorite = o.optBoolean("favorite"), note = o.optString("note"), source = o.optString("source"), photo = o.optString("photo"), photos = o.optJSONArray("photos").strings(),
         updatedAt = o.optLong("updatedAt"), deleted = o.optBoolean("deleted")
     )
 }

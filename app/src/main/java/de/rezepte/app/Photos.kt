@@ -119,7 +119,7 @@ object Photos {
 
     /** Löscht Fotodateien, die kein Rezept mehr benutzt. */
     fun cleanup(c: Context, db: Db) {
-        val keep = db.recipes.filter { !it.deleted }.map { it.photo }.toSet()
+        val keep = db.recipes.filter { !it.deleted }.flatMap { it.allPhotoIds }.toSet()
         dir(c).listFiles()?.forEach { f -> if (f.nameWithoutExtension !in keep) f.delete() }
     }
 }

@@ -200,4 +200,13 @@ Guten Appetit!"""
         val r = DbJson.recipeFromJson(DbJson.recipeToJson(d.recipe))
         assertEquals(d.recipe, r)
     }
+
+    @Test fun mehrereBilder() {
+        val r = Recipe(id = "p", title = "Bilder", photo = "a", photos = listOf("b", "c", "a"))
+        assertEquals(listOf("a", "b", "c"), r.allPhotoIds)
+        assertEquals(r, DbJson.fromJson(DbJson.toJson(Db(listOf(r)))).recipes.single())
+        // Ältere Daten ohne photos bleiben lesbar
+        val old = org.json.JSONObject(DbJson.recipeToJson(Recipe(id = "q", photo = "x")).toString()).also { it.remove("photos") }
+        assertEquals(listOf("x"), DbJson.recipeFromJson(old).allPhotoIds)
+    }
 }

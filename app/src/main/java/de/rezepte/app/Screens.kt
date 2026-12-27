@@ -3,6 +3,7 @@ package de.rezepte.app
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -380,6 +381,7 @@ fun DetailScreen(id: String) {
     var portions by remember(id) { mutableIntStateOf(r.portions.coerceAtLeast(1)) }
     var cooking by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var viewing by remember { mutableStateOf<String?>(null) }
     val k = portions.toDouble() / r.portions.coerceAtLeast(1)
     if (cooking) { CookMode(r) { cooking = false }; return }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -418,6 +420,22 @@ fun DetailScreen(id: String) {
         }
         if (r.steps.isNotEmpty()) SectionHead("Zubereitung")
         r.steps.forEachIndexed { n, st -> StepRow(n + 1, st, 16.sp) }
+        val extra = r.photos.filter { it != r.photo && it.isNotBlank() }
+        if (extra.isNotEmpty()) {
+            SectionHead("Bilder")
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(extra, key = { it }) { id ->
+                    PhotoImage(id, Modifier.width(240.dp).aspectRatio(4f / 3f).clip(RoundedCornerShape(16.dp)).clickable { viewing = id }, sample = 2)
+                }
+            }
+        }
+        viewing?.let { id ->
+            androidx.compose.ui.window.Dialog(onDismissRequest = { viewing = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+                Box(Modifier.fillMaxSize().background(Color(0xE6000000)).clickable { viewing = null }, contentAlignment = Alignment.Center) {
+                    PhotoImage(id, Modifier.fillMaxWidth().aspectRatio(4f / 3f), fit = true)
+                }
+            }
+        }
         if (r.note.isNotBlank()) { SectionHead("Notiz"); Text(r.note, color = Muted) }
         if (r.source.isNotBlank()) Text("Quelle: ${r.source}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
         BigButton("▶ Kochmodus") { cooking = true }
@@ -492,21 +510,26 @@ fun EditScreen(draft: Recipe) {
     var cats by remember { mutableStateOf(draft.categoryIds.toSet()) }
     var mealSel by remember { mutableStateOf(draft.mealIds.toSet()) }
     var newMeal by remember { mutableStateOf("") }
-    var photo by remember { mutableStateOf(draft.photo) }
+    val photos = remember { mutableStateListOf<String>().apply { addAll(draft.allPhotoIds) } }
+    var photo by remember { mutableStateOf(draft.photo.ifBlank { photos.firstOrNull() ?: "" }) }
     var photoBusy by remember { mutableStateOf(false) }
     var photoError by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    fun takeFrom(load: () -> String?) {
+    /** Fügt Bilder nacheinander hinzu. Das erste wird Titelbild, wenn es noch keins gibt. */
+    fun takeAll(loads: List<() -> String?>) {
         photoBusy = true; photoError = false
         scope.launch {
-            val id = withContext(Dispatchers.IO) { load() }
+            for (load in loads) {
+                val id = withContext(Dispatchers.IO) { load() }
+                if (id != null) { photos.add(id); if (photo.isBlank()) photo = id } else photoError = true
+            }
             photoBusy = false
-            if (id != null) photo = id else photoError = true
         }
     }
-    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) takeFrom { Photos.fromUri(ctx, uri) }
+    fun takeFrom(load: () -> String?) = takeAll(listOf(load))
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+        if (uris.isNotEmpty()) takeAll(uris.map { u -> { Photos.fromUri(ctx, u) } })
     }
     var camUri by remember { mutableStateOf<android.net.Uri?>(null) }
     val cam = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok ->
@@ -523,14 +546,14 @@ fun EditScreen(draft: Recipe) {
     var newCat by remember { mutableStateOf("") }
     var newMeth by remember { mutableStateOf("") }
     fun build() = draft.copy(
-        title = title.trim(), categoryIds = cats.toList(), methodIds = meths.toList(), mealIds = mealSel.toList(), photo = photo,
+        title = title.trim(), categoryIds = cats.toList(), methodIds = meths.toList(), mealIds = mealSel.toList(), photo = photo, photos = photos.filter { it != photo },
         ingredients = SchemaOrg.mergeBroken(ings.lines()).map {
             if (it.trimStart().startsWith("##")) Ingredient(null, "", it.trimStart().trimStart('#').trim(), heading = true) else SchemaOrg.parseIngredient(it)
         }.filter { it.name.isNotBlank() },
         steps = steps.map { it.copy(text = it.text.trim(), level = it.level.trim()) }.filter { it.text.isNotEmpty() },
         minutes = minutes.toIntOrNull() ?: 0, tempC = temp.toIntOrNull() ?: 0, portions = (portions.toIntOrNull() ?: 2).coerceAtLeast(1), note = note.trim()
     )
-    LaunchedEffect(title, cats, meths, mealSel, photo, ings, steps.toList(), minutes, temp, portions, note) { UiState.saveWip(ctx, build()) }
+    LaunchedEffect(title, cats, meths, mealSel, photo, photos.toList(), ings, steps.toList(), minutes, temp, portions, note) { UiState.saveWip(ctx, build()) }
     val back = { Nav.screen = if (AppState.db.recipes.any { it.id == draft.id && !it.deleted }) Screen.Detail(draft.id) else Screen.Home }
     BackHandler { back() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -551,17 +574,34 @@ fun EditScreen(draft: Recipe) {
             OutlinedButton(onClick = {
                 pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
             }, modifier = Modifier.weight(1f)) { Text("Galerie") }
-            if (photo.isNotBlank()) OutlinedButton(onClick = { photo = "" }, modifier = Modifier.weight(1f)) { Text("Entfernen") }
         }
         OutlinedButton(onClick = {
             val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             val clip = cm.primaryClip
-            val uri = (0 until (clip?.itemCount ?: 0)).firstNotNullOfOrNull { clip?.getItemAt(it)?.uri }
-            if (uri == null) { photoError = true; android.widget.Toast.makeText(ctx, "In der Zwischenablage ist kein Bild. Kopiere zuerst ein Bild, zum Beispiel mit langem Tippen darauf.", android.widget.Toast.LENGTH_LONG).show() }
-            else takeFrom { Photos.fromUri(ctx, uri) }
+            val uris = (0 until (clip?.itemCount ?: 0)).mapNotNull { clip?.getItemAt(it)?.uri }
+            if (uris.isEmpty()) { photoError = true; android.widget.Toast.makeText(ctx, "In der Zwischenablage ist kein Bild. Kopiere zuerst ein Bild, zum Beispiel mit langem Tippen darauf.", android.widget.Toast.LENGTH_LONG).show() }
+            else takeAll(uris.map { u -> { Photos.fromUri(ctx, u) } })
         }, modifier = Modifier.fillMaxWidth()) { Text("Bild aus Zwischenablage einfügen") }
+        if (photos.isNotEmpty()) {
+            Text("Bilder (${photos.size}). Tippe ein Bild an, um es zum Titelbild zu machen. Die anderen erscheinen im Rezept.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(photos.toList(), key = { it }) { id ->
+                    Box(Modifier.width(112.dp).aspectRatio(4f / 3f).clip(RoundedCornerShape(12.dp))
+                        .then(if (id == photo) Modifier.border(3.dp, Accent, RoundedCornerShape(12.dp)) else Modifier)
+                        .clickable { photo = id }) {
+                        PhotoImage(id, Modifier.fillMaxSize(), sample = 4)
+                        if (id == photo) Text("★ Titelbild", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1A0D00),
+                            modifier = Modifier.align(Alignment.BottomStart).padding(5.dp).background(Accent, RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+                        Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(28.dp).background(Color(0xB3000000), androidx.compose.foundation.shape.CircleShape)
+                            .clickable { photos.remove(id); if (photo == id) photo = photos.firstOrNull() ?: "" }, contentAlignment = Alignment.Center) {
+                            Text("✕", fontSize = 13.sp, color = TextC)
+                        }
+                    }
+                }
+            }
+        }
         if (photoError) Text("Das Bild konnte nicht gelesen werden.", color = Color(0xFFFF8A80), fontSize = 13.sp)
-        Text("Fotos werden automatisch mittig im Format 4:3 zugeschnitten und verkleinert.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+        Text("Fotos werden automatisch mittig im Format 4:3 zugeschnitten und verkleinert. Du kannst mehrere Bilder hinzufügen.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
         OutlinedTextField(title, { title = it }, label = { Text("Titel") }, modifier = Modifier.fillMaxWidth())
         SectionHead("Mahlzeit (mehrere möglich)")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
