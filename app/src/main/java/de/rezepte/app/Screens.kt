@@ -47,7 +47,16 @@ fun RezepteApp() {
 fun RezepteAppContent() {
     LaunchedEffect(Unit) { UpdateState.check() }
     val screen = Nav.screen
+    var askExit by remember { mutableStateOf(false) }
+    val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
     if (screen != Screen.Home) BackHandler { Nav.screen = if (screen == Screen.Labels) Screen.Settings else Screen.Home }
+    else BackHandler { askExit = true }
+    if (askExit) AlertDialog(
+        onDismissRequest = { askExit = false },
+        title = { Text("App beenden?") },
+        confirmButton = { TextButton(onClick = { askExit = false; activity?.finish() }) { Text("Beenden") } },
+        dismissButton = { TextButton(onClick = { askExit = false }) { Text("Abbrechen") } }
+    )
     Surface(Modifier.fillMaxSize(), color = Bg) {
         Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
             when (screen) {
