@@ -681,6 +681,9 @@ fun SettingsScreen() {
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     var on by remember { mutableStateOf(Sync.enabled(c)) }
     var url by remember { mutableStateOf(Sync.url(c)) }
+    var ioUser by remember { mutableStateOf(IoBrokerLogin.username) }
+    var ioPassword by remember { mutableStateOf("") }
+    var loginError by remember { mutableStateOf("") }
     val working = on && !Sync.connected && Sync.error == null
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         TextButton(onClick = { Nav.screen = Screen.Home }) { Text("‹ Zurück", color = Accent) }
@@ -691,10 +694,28 @@ fun SettingsScreen() {
             Switch(on, { on = it; Store.putBool(c, "sync_on", it); AppState.restartSync() })
         }
         OutlinedTextField(url, { url = it }, singleLine = true, label = { Text("Adresse, z. B. 192.168.0.10") }, modifier = Modifier.fillMaxWidth())
-        BigButton(if (working) "Verbinde …" else "Adresse speichern und verbinden", secondary = true) {
+        OutlinedTextField(ioUser, { ioUser = it }, singleLine = true, label = { Text("ioBroker-Benutzer (leer = ohne Anmeldung)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            ioPassword, { ioPassword = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            label = { Text(if (IoBrokerLogin.username.isBlank()) "ioBroker-Passwort" else "ioBroker-Passwort (leer = unverändert)") },
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password)
+        )
+        if (loginError.isNotEmpty()) Text(loginError, color = Color(0xFFFF8A80), fontSize = 13.sp)
+        BigButton(if (working) "Verbinde …" else "Speichern und verbinden", secondary = true) {
             if (working) return@BigButton
             focus.clearFocus(); keyboard?.hide()
             url = Sync.normalize(url); Store.putString(c, "iobroker_url", url)
+            // Leeres Passwort bei unverändertem Benutzer heißt: gespeicherte Anmeldung behalten.
+            val keep = ioPassword.isEmpty() && ioUser.trim() == IoBrokerLogin.username
+            loginError = when {
+                keep -> ""
+                ioUser.isNotBlank() && ioPassword.isEmpty() -> "Bitte auch das ioBroker-Passwort eingeben."
+                ioUser.isBlank() && ioPassword.isNotEmpty() -> "Bitte auch den ioBroker-Benutzer eingeben."
+                !IoBrokerLogin.save(ioUser, ioPassword) -> "Die Zugangsdaten konnten nicht sicher gespeichert werden."
+                else -> { ioPassword = ""; "" }
+            }
+            IoBrokerLogin.retryNow()
             on = true; Store.putBool(c, "sync_on", true)
             AppState.restartSync()
         }

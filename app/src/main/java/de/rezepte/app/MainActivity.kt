@@ -18,6 +18,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        IoBrokerLogin.init(this)
         AppState.init(this)
         if (savedInstanceState != null) {
             // Android hat die App im Hintergrund beendet oder neu aufgebaut: dort weitermachen, wo man war, und das alte Teilen nicht wiederholen.

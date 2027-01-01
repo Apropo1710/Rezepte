@@ -30,6 +30,7 @@ object Sync {
         private set
 
     private fun friendly(raw: String): String = when {
+        IoBrokerLogin.problem != null -> "${IoBrokerLogin.problem} Trage oben Benutzer und Passwort ein und verbinde neu."
         raw.contains("timeout", true) || raw.contains("timed out", true) ->
             "Keine Antwort vom ioBroker. Bist du im Heimnetz (WLAN) und stimmt die Adresse?"
         raw.contains("refused", true) || raw.contains("failed to connect", true) || raw.contains("unreachable", true) ->

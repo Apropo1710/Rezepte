@@ -18,8 +18,6 @@ internal class IoBrokerAck(val callback: (Array<Any?>) -> Unit)
 internal class IoBrokerSocket(
     private val address: String,
     private val query: String = "",
-    private val username: String = "",
-    private val password: String = "",
     /** Längste Wartezeit zwischen Wiederverbindungsversuchen (Hintergrunddienst: länger, spart Akku). */
     private val maxReconnectDelayMs: Long = 10_000L,
     /** Abstand der Lebenszeichen (Hintergrunddienst: 60 s statt 5 s, spart Akku). */
@@ -44,6 +42,9 @@ internal class IoBrokerSocket(
     @Volatile private var readyReceived = false
     @Volatile private var lastPong = System.currentTimeMillis()
     private var reconnectDelay = 1000L
+    /** Meldung, wenn ioBroker die Anmeldung dieser Verbindung abgelehnt hat. */
+    @Volatile private var loginRefused: String? = null
+    private val loginRetry = Runnable { openAfterLoginWait() }
     private val pingTask = object : Runnable {
         override fun run() {
             if (stopped) return
@@ -75,17 +76,35 @@ internal class IoBrokerSocket(
         openSocket()
     }
 
+    /** Nach einer abgelehnten Anmeldung erst wieder verbinden, wenn die Wartezeit um ist oder neue Zugangsdaten da sind. */
+    private fun waitForLogin() {
+        main.removeCallbacks(loginRetry)
+        if (stopped) return
+        IoBrokerLogin.addWaiting(loginRetry)
+        main.postDelayed(loginRetry, IoBrokerLogin.waitMs().coerceAtLeast(1_000L))
+    }
+
+    private fun openAfterLoginWait() {
+        main.removeCallbacks(loginRetry)
+        IoBrokerLogin.removeWaiting(loginRetry)
+        if (!stopped && !isConnected) openSocket()
+    }
+
     private fun openSocket() {
         if (stopped) return
         readyReceived = false
+        loginRefused = null
+        if (IoBrokerLogin.waitMs() > 0L) {
+            val message = IoBrokerLogin.problem ?: "ioBroker verlangt eine Anmeldung mit Benutzer und Passwort."
+            main.post { if (!stopped) notifyHandlers("connect_error", arrayOf(message)) }
+            waitForLogin()
+            return
+        }
+        val loginRevision = IoBrokerLogin.revision
         val separator = if (address.contains("?")) "&" else "?"
         val sid = System.currentTimeMillis()
-        val credentialsQuery = if (username.isNotBlank() && password.isNotBlank()) {
-            "&user=" + java.net.URLEncoder.encode(username, "UTF-8") +
-                "&pass=" + java.net.URLEncoder.encode(password, "UTF-8")
-        } else ""
         val fullUrl = address + separator + "sid=" + sid +
-            (if (query.isNotBlank()) "&" + query.trimStart('&', '?') else "") + credentialsQuery
+            (if (query.isNotBlank()) "&" + query.trimStart('&', '?') else "") + IoBrokerLogin.query()
         val request = Request.Builder().url(fullUrl).build()
         webSocket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
@@ -105,8 +124,13 @@ internal class IoBrokerSocket(
                         if (name == "___ready___") {
                             isConnected = true
                             readyReceived = true
+                            IoBrokerLogin.accepted()
                             reconnectDelay = 1000L
                             notifyHandlers("connect", emptyArray())
+                        } else if (name == "reauthenticate") {
+                            // Vor der Freigabe: Anmeldung abgelehnt. Danach: Zugang geändert, neu verbinden.
+                            if (!readyReceived && loginRefused == null) loginRefused = IoBrokerLogin.refused(loginRevision)
+                            webSocket.close(1000, "Login refused")
                         } else {
                             notifyHandlers(name, args)
                         }
@@ -155,6 +179,8 @@ internal class IoBrokerSocket(
     private fun onLost(message: String) {
         if (stopped) return
         val wasReady = isConnected || readyReceived
+        val refusal = loginRefused
+        loginRefused = null
         isConnected = false
         readyReceived = false
         main.removeCallbacks(pingTask)
@@ -163,8 +189,9 @@ internal class IoBrokerSocket(
         callbacks.values.toList().forEach { it(arrayOf("disconnected")) }
         callbacks.clear()
         if (wasReady) notifyHandlers("disconnect", emptyArray())
-        else notifyHandlers("connect_error", arrayOf(message))
-        if (!stopped) {
+        else notifyHandlers("connect_error", arrayOf(refusal ?: message))
+        if (refusal != null) waitForLogin()
+        else if (!stopped) {
             val wait = reconnectDelay
             reconnectDelay = (reconnectDelay * 2).coerceAtMost(maxReconnectDelayMs)
             main.postDelayed({ if (!stopped && !isConnected) openSocket() }, wait)
@@ -203,6 +230,8 @@ internal class IoBrokerSocket(
 
     fun disconnect() {
         stopped = true
+        main.removeCallbacks(loginRetry)
+        IoBrokerLogin.removeWaiting(loginRetry)
         isConnected = false
         readyReceived = false
         main.removeCallbacks(pingTask)
