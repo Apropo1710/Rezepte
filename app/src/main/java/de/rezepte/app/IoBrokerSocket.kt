@@ -37,6 +37,8 @@ internal class IoBrokerSocket(
     private val callbackTimeoutMs = 12_000L
     private val handlers = ConcurrentHashMap<String, MutableList<(Array<Any?>) -> Unit>>()
     @Volatile private var webSocket: WebSocket? = null
+    /** Nummer des laufenden Verbindungsversuchs. Verspätete Meldungen älterer Verbindungen werden daran erkannt. */
+    private val attempts = AtomicInteger(0)
     @Volatile private var isConnected = false
     @Volatile private var stopped = false
     @Volatile private var readyReceived = false
@@ -52,7 +54,7 @@ internal class IoBrokerSocket(
             if (ws != null && isConnected) {
                 if (System.currentTimeMillis() - lastPong > pongTimeoutMs) {
                     ws.close(1001, "Pong timeout")
-                    onLost("Zeitüberschreitung bei der WebSocket-Verbindung")
+                    onLost(attempts.get(), "Zeitüberschreitung bei der WebSocket-Verbindung")
                     return
                 }
                 ws.send(JSONArray().put(1).toString())
@@ -106,8 +108,12 @@ internal class IoBrokerSocket(
         val fullUrl = address + separator + "sid=" + sid +
             (if (query.isNotBlank()) "&" + query.trimStart('&', '?') else "") + IoBrokerLogin.query()
         val request = Request.Builder().url(fullUrl).build()
+        // Nie zwei Verbindungen gleichzeitig: eine übrig gebliebene alte hart beenden.
+        webSocket?.cancel()
+        val attempt = attempts.incrementAndGet()
         webSocket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (attempt != attempts.get()) { webSocket.cancel(); return }
                 lastPong = System.currentTimeMillis()
                 reconnectDelay = 1000L
                 main.removeCallbacks(pingTask)
@@ -115,6 +121,7 @@ internal class IoBrokerSocket(
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (attempt != attempts.get()) { webSocket.cancel(); return }
                 lastPong = System.currentTimeMillis()
                 val frame = try { JSONArray(text) } catch (_: Exception) { return }
                 when (frame.optInt(0, -1)) {
@@ -151,11 +158,11 @@ internal class IoBrokerSocket(
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                onLost(reason.ifBlank { "WebSocket getrennt" })
+                onLost(attempt, reason.ifBlank { "WebSocket getrennt" })
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                onLost(t.message ?: "WebSocket-Verbindung fehlgeschlagen")
+                onLost(attempt, t.message ?: "WebSocket-Verbindung fehlgeschlagen")
             }
         })
     }
@@ -176,7 +183,9 @@ internal class IoBrokerSocket(
         }
     }
 
-    private fun onLost(message: String) {
+    /** Jede Verbindung wird höchstens einmal als verloren gemeldet; sonst entstünde neben der neuen noch eine weitere. */
+    private fun onLost(attempt: Int, message: String) {
+        if (!attempts.compareAndSet(attempt, attempt + 1)) return
         if (stopped) return
         val wasReady = isConnected || readyReceived
         val refusal = loginRefused
